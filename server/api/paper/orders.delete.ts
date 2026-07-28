@@ -7,24 +7,28 @@ export default defineEventHandler(async (event) => {
   try {
     const auth = await requireAuth(event);
     const query = getQuery(event);
-    const pathParts = event.path ? event.path.split("?")[0].split("/").filter(Boolean) : [];
-    const lastPathPart = pathParts.pop();
-
-    const orderId =
-      query.id ? String(query.id) :
-      lastPathPart && lastPathPart !== "orders" ? lastPathPart : null;
+    const orderId = query.id ? String(query.id) : null;
 
     if (!orderId) {
       throw createError({
         statusCode: 400,
-        statusMessage: "Missing order ID",
+        statusMessage: "Missing order ID parameter",
       });
     }
 
     const service = createPaperTradingService();
     const cancelledOrder = await service.cancelOrder({ userId: auth.userId, orderId });
 
-    return { success: true, order: cancelledOrder };
+    return {
+      success: true,
+      order: {
+        ...cancelledOrder,
+        qty: Number(cancelledOrder.qty),
+        quantity: Number(cancelledOrder.qty),
+        limitPrice: cancelledOrder.limitPrice ? Number(cancelledOrder.limitPrice) : undefined,
+        stopPrice: cancelledOrder.stopPrice ? Number(cancelledOrder.stopPrice) : undefined,
+      },
+    };
   } catch (error: unknown) {
     throw toPaperHttpError(error);
   }
