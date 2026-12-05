@@ -54,7 +54,7 @@ export interface ResolvedUniverse {
 
 const NIFTY50_CAP = 50;
 
-export async function resolveUniverse(id: DataQualityUniverse): Promise<ResolvedUniverse> {
+async function resolveUniverse(id: DataQualityUniverse): Promise<ResolvedUniverse> {
   if (id === "active") {
     const members = await loadActiveUniverse(ACTIVE_UNIVERSE_CAP);
     return { id, label: `Top ${ACTIVE_UNIVERSE_CAP} active NSE companies by market cap`, cap: ACTIVE_UNIVERSE_CAP, members };

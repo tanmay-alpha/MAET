@@ -79,7 +79,7 @@ export function parameterSteps(parameters: readonly SweepParameter[]): Parameter
 }
 
 /** Sweep results as robustness points; rows without a summary are skipped. */
-export function sweepStabilityPoints(results: readonly StoredSweepResult[]): SweepPointResult[] {
+function sweepStabilityPoints(results: readonly StoredSweepResult[]): SweepPointResult[] {
   return results.flatMap((r) => {
     // Written by the sweep job (server/workers/sweep-worker.ts) in this shape.
     const summary = r.resultSummary as StoredSummary | null;

@@ -43,10 +43,10 @@ const SESSION_CLOSE_IST_MINUTES = 15 * 60 + 30;
  * same session. Last-trade timestamps fall just before 15:30 (e.g. 15:29:59),
  * which is why the threshold is not the 15:30 close itself.
  */
-export const CLOSING_WINDOW_START_IST_MINUTES = 15 * 60;
+const CLOSING_WINDOW_START_IST_MINUTES = 15 * 60;
 /** Closing prices settle (and the closing auction prints) shortly after 15:30 IST. */
-export const SNAPSHOT_CLOSE_BUFFER_MINUTES = 15;
-export const END_OF_DAY_SNAPSHOT_IST_MINUTES = SESSION_CLOSE_IST_MINUTES + SNAPSHOT_CLOSE_BUFFER_MINUTES;
+const SNAPSHOT_CLOSE_BUFFER_MINUTES = 15;
+const END_OF_DAY_SNAPSHOT_IST_MINUTES = SESSION_CLOSE_IST_MINUTES + SNAPSHOT_CLOSE_BUFFER_MINUTES;
 /** Postgres advisory lock key: one end-of-day run at a time across instances. */
 export const END_OF_DAY_LOCK_KEY = "paper-portfolio-snapshots:eod";
 const SNAPSHOT_ACCOUNT_STATUSES = ["ACTIVE", "LIQUIDATION_PENDING"] as const;
@@ -76,7 +76,7 @@ function istInstant(date: string, minutes: number): number {
 }
 
 /** Trading sessions in (fromExclusive, toInclusive] on the NSE calendar. */
-export function tradingSessionsBetween(fromExclusive: string, toInclusive: string, holidays: Date[]): number {
+function tradingSessionsBetween(fromExclusive: string, toInclusive: string, holidays: Date[]): number {
   let count = 0;
   for (let time = Date.parse(`${fromExclusive}T00:00:00.000Z`) + DAY_MS; time <= Date.parse(`${toInclusive}T00:00:00.000Z`); time += DAY_MS) {
     if (isTradingDate(new Date(time).toISOString().slice(0, 10), holidays)) count++;

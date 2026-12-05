@@ -130,28 +130,64 @@ describe("Supabase email + password auth", () => {
     expect(calls).toHaveLength(0);
   });
 
-  test("sign-up on a project that confirms emails waits for the link and stores nothing", async () => {
-    respond = () => json(200, { id: "user-2", email: "new@example.com", confirmation_sent_at: "2026-11-10T00:00:00Z" });
-    expect(await signUpWithPassword(" new@example.com", "secret1")).toEqual({
-      status: "confirmation-required",
-      email: "new@example.com",
-    });
-    expect(calls[0]!.url).toBe(`${SUPABASE_URL}/auth/v1/signup`);
-    expect(hasStoredSession()).toBe(false);
-  });
+  test("sign-up creates the account through the backend, then signs in with the same password", async () => {
+    respond = (url) => (url.endsWith("/api/auth/signup") ? json(201, { ok: true }) : json(200, goTrueSession("new@example.com")));
+    expect(await signUpWithPassword(" new@example.com", "secret1")).toEqual({ status: "signed-in" });
 
-  test("sign-up on an auto-confirming project signs the user in", async () => {
-    respond = () => json(200, goTrueSession("new@example.com"));
-    expect(await signUpWithPassword("new@example.com", "secret1")).toEqual({ status: "signed-in" });
+    expect(calls).toHaveLength(2);
+    expect(calls[0]!.url).toEndWith("/api/auth/signup");
+    expect(calls[0]!.init?.method).toBe("POST");
+    // The backend uses its own service key; the browser sends no Supabase credentials there.
+    expect(calls[0]!.init?.headers).toEqual({ "content-type": "application/json" });
+    expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({ email: "new@example.com", password: "secret1" });
+    expect(calls[1]!.url).toBe(`${SUPABASE_URL}/auth/v1/token?grant_type=password`);
+    expect(JSON.parse(String(calls[1]!.init?.body))).toEqual({ email: "new@example.com", password: "secret1" });
     expect(storedSessionEmail()).toBe("new@example.com");
   });
 
-  test("sign-up for an existing email says to sign in instead", async () => {
-    respond = () => json(422, { code: 422, error_code: "user_already_exists", msg: "User already registered" });
+  test("sign-up shows the backend's message and does not try to sign in when it is refused", async () => {
+    respond = () => json(409, { message: "An account with this email already exists. Sign in instead." });
     expect(await signUpWithPassword("trader@example.com", "secret1")).toEqual({
       status: "error",
       message: "An account with this email already exists. Sign in instead.",
     });
+    expect(calls).toHaveLength(1);
+    expect(hasStoredSession()).toBe(false);
+  });
+
+  test("sign-up failures without a message fall back to one from the status", async () => {
+    respond = () => new Response("<html>Bad Gateway</html>", { status: 502 });
+    expect(await signUpWithPassword("new@example.com", "secret1")).toEqual({
+      status: "error",
+      message: "The sign-up service is unavailable (HTTP 502). Try again later.",
+    });
+    respond = () => new Response(null, { status: 429 });
+    expect(await signUpWithPassword("new@example.com", "secret1")).toEqual({
+      status: "error",
+      message: "Too many attempts. Wait a minute and try again.",
+    });
+  });
+
+  test("sign-up reports an unreachable backend", async () => {
+    respond = () => {
+      throw new TypeError("Failed to fetch");
+    };
+    expect(await signUpWithPassword("new@example.com", "secret1")).toEqual({
+      status: "error",
+      message: "Could not reach the sign-in service. Check your connection and try again.",
+    });
+  });
+
+  test("sign-up says so when the account was created but signing in failed", async () => {
+    respond = (url) =>
+      url.endsWith("/api/auth/signup")
+        ? json(201, { ok: true })
+        : json(400, { code: 400, error_code: "invalid_credentials", msg: "Invalid login credentials" });
+    expect(await signUpWithPassword("new@example.com", "secret1")).toEqual({
+      status: "error",
+      message: "Your account was created, but signing in failed: Incorrect email or password.",
+    });
+    expect(hasStoredSession()).toBe(false);
   });
 
   test("sign-out forgets every stored session at once and revokes the old one with its token", async () => {

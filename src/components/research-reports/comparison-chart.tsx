@@ -5,7 +5,7 @@ import { chartGeometry } from "./selection";
  * Line styles per compared run: Okabe-Ito colours (distinguishable with common colour-vision
  * deficiencies) plus a distinct dash pattern, so runs never rely on colour alone.
  */
-export const RUN_STYLES = [
+const RUN_STYLES = [
   { color: "#0072B2", dash: undefined, name: "solid" },
   { color: "#E69F00", dash: "6 3", name: "dashed" },
   { color: "#009E73", dash: "2 2", name: "dotted" },

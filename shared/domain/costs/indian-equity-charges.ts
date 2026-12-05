@@ -20,7 +20,7 @@ export type EquityExchange = "NSE" | "BSE";
 export type EquityProduct = "DELIVERY" | "INTRADAY";
 export type TradeSide = "BUY" | "SELL";
 
-export const INDIAN_EQUITY_CHARGE_SCHEDULE = {
+const INDIAN_EQUITY_CHARGE_SCHEDULE = {
   effectiveFrom: "2024-10-01",
   exchangeTxnRate: { NSE: 0.0000297, BSE: 0.0000375 },
   sttRate: {

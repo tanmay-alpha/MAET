@@ -6,7 +6,6 @@
 
 import type { DemoSeriesSpec } from "./generator";
 
-export const DEMO_SYMBOL_PREFIX = "DEMO-";
 /** Stored in companies.data_source and quote_snapshots/candles source columns. */
 export const DEMO_DATA_SOURCE = "synthetic-demo";
 /** Fixed seed: the demo dataset is identical on every machine and every run. */

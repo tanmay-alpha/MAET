@@ -47,7 +47,8 @@ function LoginPage() {
   const [mode, setMode] = useState<Mode>("sign-in");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [sentTo, setSentTo] = useState<{ email: string; purpose: "confirm" | "reset" } | null>(null);
+  /** The address a password-reset link was requested for. */
+  const [resetSentTo, setResetSentTo] = useState<string | null>(null);
   const [passwordUpdated, setPasswordUpdated] = useState(false);
   // The form is server-rendered; until React handles submit, a native submit would post
   // the password to the page itself. Keep it disabled until hydration.
@@ -70,7 +71,7 @@ function LoginPage() {
       setError(result.message);
     } else if (mode === "reset") {
       const result = await requestPasswordReset(address);
-      if (result.ok) setSentTo({ email: address.trim(), purpose: "reset" });
+      if (result.ok) setResetSentTo(address.trim());
       else setError(result.message);
     } else {
       const result = await signUpWithPassword(address, password);
@@ -78,8 +79,7 @@ function LoginPage() {
         router.history.push(destination);
         return;
       }
-      if (result.status === "confirmation-required") setSentTo({ email: result.email, purpose: "confirm" });
-      else setError(result.message);
+      setError(result.message);
     }
     setPending(false);
   };
@@ -162,27 +162,19 @@ function LoginPage() {
         </button>
       </>
     );
-  } else if (sentTo) {
+  } else if (resetSentTo) {
     body = (
       <>
         <MailCheck aria-hidden="true" className="h-6 w-6 text-primary" />
         <h1 className="mt-3 text-lg font-semibold">Check your email</h1>
         <p role="status" className="mt-2 break-words text-sm text-muted-foreground">
-          {sentTo.purpose === "confirm" ? (
-            <>
-              We sent a confirmation link to <span className="font-medium text-foreground">{sentTo.email}</span>. Open it, then sign in here.
-            </>
-          ) : (
-            <>
-              If <span className="font-medium text-foreground">{sentTo.email}</span> has an account, we sent it a link to reset the password. The link
-              brings you back here to choose a new one.
-            </>
-          )}
+          If <span className="font-medium text-foreground">{resetSentTo}</span> has an account, we sent it a link to reset the password. The link
+          brings you back here to choose a new one.
         </p>
         <button
           type="button"
           onClick={() => {
-            setSentTo(null);
+            setResetSentTo(null);
             switchMode("sign-in");
           }}
           className="mt-4 w-full rounded-md border border-border px-3 py-2 text-sm hover:bg-accent"

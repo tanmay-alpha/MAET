@@ -4,7 +4,7 @@ import { eq, and, desc } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import type { CreateThesisInput, LinkOrderToThesisInput } from "@shared/research/contracts";
 
-export class TradeThesisRepository {
+class TradeThesisRepository {
   async listTheses(userId: string) {
     return db
       .select()

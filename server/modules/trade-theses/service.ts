@@ -2,7 +2,7 @@ import { TRPCError } from "@trpc/server";
 import { tradeThesisRepository } from "./repository";
 import type { CreateThesisInput, LinkOrderToThesisInput } from "@shared/research/contracts";
 
-export class TradeThesisService {
+class TradeThesisService {
   async listTheses(userId: string) {
     return tradeThesisRepository.listTheses(userId);
   }

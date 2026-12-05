@@ -38,7 +38,7 @@ function parseTimestamp(val: unknown): number {
  * Maps an array of trade records or executions to chart marker data points.
  * Handles both pair trades (with entry and exit) and single fill events.
  */
-export function mapTradesToChartMarkers(trades: GenericTrade[]): TradeMarkerData[] {
+function mapTradesToChartMarkers(trades: GenericTrade[]): TradeMarkerData[] {
   if (!trades || trades.length === 0) return [];
 
   const markers: TradeMarkerData[] = [];

@@ -36,7 +36,7 @@ const MIN_BAR_TIME = Date.parse("1990-01-01T00:00:00Z");
 const MAX_PRICE_INR = 1_000_000;
 
 /** Reasons a schema-valid bar is not a real trading bar; empty when it is. */
-export function barRangeViolations(row: OHLCVRow, now: Date): string[] {
+function barRangeViolations(row: OHLCVRow, now: Date): string[] {
   const reasons: string[] = [];
   for (const field of ["open", "high", "low", "close"] as const) {
     if (row[field] <= 0) reasons.push(`${field} must be positive`);

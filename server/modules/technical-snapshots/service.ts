@@ -51,7 +51,7 @@ export interface TechnicalSnapshotRecord {
   sourceTimestamp?: Date;
 }
 
-export class TechnicalSnapshotService {
+class TechnicalSnapshotService {
   /**
    * Compute a technical snapshot from candles and upsert into technical_snapshots
    */

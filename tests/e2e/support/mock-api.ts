@@ -7,7 +7,8 @@
  *   - /api/market/stream: text/event-stream with `snapshot` and `tick` events
  *   - /api/trpc/<procedure>: non-batched tRPC, `{result:{data}}` / `{error:{...}}`
  *   - /api/paper/stream: the paper SSE frames server/api/paper/stream.get.ts writes
- *   - https://supabase.test/auth/v1/{token,signup,user,recover,logout}: Supabase Auth (GoTrue) REST,
+ *   - /api/auth/signup: server/api/auth/signup.post.ts (201 `{ok:true}` or `{message}`)
+ *   - https://supabase.test/auth/v1/{token,user,recover,logout}: Supabase Auth (GoTrue) REST,
  *     with the request and error shapes GoTrue uses
  * Protected procedures answer 401 without a Bearer token, like protectedProcedure.
  */
@@ -171,8 +172,8 @@ export class MockApi {
   readonly authRequests: RecordedRequest[] = [];
   /** Refresh tokens the fake GoTrue still honours; revoke one by deleting it. */
   readonly validRefreshTokens = new Set([REFRESH_TOKEN]);
-  /** Whether a sign-up must be confirmed by email first (GoTrue then returns no session). */
-  signupRequiresConfirmation = true;
+  /** Accounts created through the fake /api/auth/signup, by email, with their password. */
+  readonly signedUpAccounts = new Map<string, string>();
 
   private readonly queries = new Map<string, TrpcHandler>();
   private readonly mutations = new Map<string, TrpcHandler>();
@@ -289,6 +290,7 @@ export class MockApi {
           events: this.corporateActions,
         });
       if (path === "/api/paper/stream") return await this.paperStream(route, request);
+      if (path === "/api/auth/signup" && request.method() === "POST") return await this.signup(route, request);
       if (path.startsWith("/api/trpc/"))
         return await this.trpc(route, request, path.slice("/api/trpc/".length));
       return await json(route, 404, { message: `No e2e fixture for ${request.method()} ${path}` });
@@ -479,7 +481,28 @@ export class MockApi {
     });
   }
 
-  /** Supabase Auth (GoTrue) REST: password and refresh grants, sign-up, password reset and logout. */
+  /** The backend's sign-up: creates an already-confirmed account, like the Supabase admin API it calls. */
+  private async signup(route: Route, request: Request) {
+    let body: unknown = null;
+    try {
+      body = request.postDataJSON();
+    } catch {
+      body = null;
+    }
+    const email = inputValue(body, "email");
+    const password = inputValue(body, "password");
+    if (typeof email !== "string" || typeof password !== "string" || password.length < 6) {
+      return json(route, 400, { message: "Enter an email address and password." });
+    }
+    const address = email.trim().toLowerCase();
+    if (address === E2E_EMAIL || this.signedUpAccounts.has(address)) {
+      return json(route, 409, { message: "An account with this email already exists. Sign in instead." });
+    }
+    this.signedUpAccounts.set(address, password);
+    return json(route, 201, { ok: true });
+  }
+
+  /** Supabase Auth (GoTrue) REST: password and refresh grants, password reset and logout. */
   private async goTrue(route: Route, request: Request) {
     const url = new URL(request.url());
     let body: unknown = null;
@@ -515,8 +538,10 @@ export class MockApi {
     if (url.pathname === "/auth/v1/token") {
       const grant = url.searchParams.get("grant_type");
       if (grant === "password") {
-        return field("email") === E2E_EMAIL && field("password") === E2E_PASSWORD
-          ? reply(200, session())
+        const email = String(field("email")).toLowerCase();
+        const password = email === E2E_EMAIL ? E2E_PASSWORD : this.signedUpAccounts.get(email);
+        return password !== undefined && field("password") === password
+          ? reply(200, session(email))
           : error(400, "invalid_credentials", "Invalid login credentials");
       }
       if (grant === "refresh_token") {
@@ -525,19 +550,6 @@ export class MockApi {
           : error(400, "refresh_token_not_found", "Invalid Refresh Token: Refresh Token Not Found");
       }
       return error(400, "validation_failed", "unsupported_grant_type");
-    }
-    if (url.pathname === "/auth/v1/signup") {
-      if (field("email") === E2E_EMAIL) return error(422, "user_already_exists", "User already registered");
-      if (!this.signupRequiresConfirmation) return reply(200, session(field("email")));
-      // GoTrue answers a sign-up awaiting confirmation with the bare user and no session.
-      return reply(200, {
-        id: "22222222-2222-4222-8222-222222222222",
-        aud: "authenticated",
-        role: "",
-        email: field("email"),
-        confirmation_sent_at: FIXED_NOW,
-        identities: [],
-      });
     }
     if (url.pathname === "/auth/v1/recover") {
       // GoTrue answers 200 whether or not the address has an account.

@@ -12,7 +12,7 @@ import type { OHLCVRow } from "../validators/schema-validator";
 
 const logger = getLogger("source:yahoo-history");
 /** Same `candles.source` tag the candle service and daily processor write. */
-export const SOURCE_TAG = "yahoo";
+const SOURCE_TAG = "yahoo";
 
 export interface YahooHistoryOptions {
   symbols: string[];

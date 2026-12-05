@@ -271,7 +271,7 @@ export interface PboResult {
   medianLogit: number;
 }
 
-export const DEFAULT_CSCV_BLOCKS = 16;
+const DEFAULT_CSCV_BLOCKS = 16;
 
 /** Cuts `returns` into `blocks` contiguous blocks; block b holds indices [floor(bT/S), floor((b+1)T/S)). */
 export function summariseReturnBlocks(returns: readonly number[], blocks: number): ReturnBlockStats[] {

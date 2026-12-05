@@ -60,17 +60,37 @@ test("sign-in: a wrong password is reported and nothing is stored", async ({ pag
   await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
 });
 
-test("sign-up: a project that confirms emails shows the check-your-email state", async ({ page, api }) => {
-  await page.goto("/login");
+async function submitSignUp(page: Page, email: string, password: string) {
   await page.getByRole("button", { name: "Create an account", exact: true }).click();
   const form = page.getByRole("region", { name: "Account" });
-  await form.getByRole("textbox", { name: "Email" }).fill("new.trader@maet.test");
-  await form.getByLabel("Password").fill("a-new-password");
+  await form.getByRole("textbox", { name: "Email" }).fill(email);
+  await form.getByLabel("Password").fill(password);
   await form.getByRole("button", { name: "Create account", exact: true }).click();
+}
 
-  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
-  await expect(page.getByRole("status")).toContainText("new.trader@maet.test");
-  expect(api.authRequests.map(({ url }) => url.pathname)).toEqual(["/auth/v1/signup"]);
+test("sign-up: a new account is created through the backend and lands signed in where it was going", async ({ page, api }) => {
+  await page.goto("/login?redirect=%2Fportfolio");
+  await submitSignUp(page, "New.Trader@maet.test", "a-new-password");
+
+  await expect(page).toHaveURL(/\/portfolio$/);
+  await expect(page.getByRole("banner").getByRole("button", { name: "Account menu" })).toBeVisible();
+
+  const signup = api.requests.find(({ url }) => url.pathname === "/api/auth/signup");
+  expect(signup?.method).toBe("POST");
+  expect(signup?.body).toEqual({ email: "New.Trader@maet.test", password: "a-new-password" });
+  // The browser never asks GoTrue to sign up (its confirmation mail would not arrive); it signs in.
+  expect(api.authRequests.map(({ url }) => url.pathname + url.search)).toEqual(["/auth/v1/token?grant_type=password"]);
+  expect(api.authRequests[0]?.body).toEqual({ email: "New.Trader@maet.test", password: "a-new-password" });
+  expect(await storedSessions(page)).toEqual([SESSION_STORAGE_KEY]);
+});
+
+test("sign-up: an email that already has an account says to sign in instead", async ({ page, api }) => {
+  await page.goto("/login");
+  await submitSignUp(page, E2E_EMAIL, "a-new-password");
+
+  await expect(page.getByRole("alert")).toHaveText("An account with this email already exists. Sign in instead.");
+  await expect(page).toHaveURL(/\/login$/);
+  expect(api.authRequests).toEqual([]);
   expect(await storedSessions(page)).toEqual([]);
 });
 

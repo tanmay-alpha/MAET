@@ -7,7 +7,7 @@ export interface LiquidityParameters {
 }
 
 // Calibrated using BigQuery historical tick datasets over the last 30 days
-export const LIQUIDITY_TIER_PARAMS: Record<LiquidityTier, LiquidityParameters> = {
+const LIQUIDITY_TIER_PARAMS: Record<LiquidityTier, LiquidityParameters> = {
   HIGH: {
     halfSpread: 0.1200,     // VWAS = 0.2401, Half-Spread = 0.1200 INR
     gamma: 0.5,             // Coefficient for highly liquid assets

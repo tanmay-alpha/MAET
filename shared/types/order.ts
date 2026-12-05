@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { ExchangeSchema } from "./market";
 
-export const OrderSideSchema = z.enum(["BUY", "SELL"]);
-export const OrderTypeSchema = z.enum(["MARKET", "LIMIT", "SL", "SL-M"]);
-export const OrderStatusSchema = z.enum([
+const OrderSideSchema = z.enum(["BUY", "SELL"]);
+const OrderTypeSchema = z.enum(["MARKET", "LIMIT", "SL", "SL-M"]);
+const OrderStatusSchema = z.enum([
   "pending",
   "partial",
   "filled",

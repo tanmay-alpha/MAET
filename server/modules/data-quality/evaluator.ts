@@ -14,9 +14,9 @@ import type {
 
 const DAY_MS = 86_400_000;
 /** NSE cash session close, 15:30 IST: a session's daily bar is final from then on. */
-export const SESSION_CLOSE_IST_MINUTES = 15 * 60 + 30;
+const SESSION_CLOSE_IST_MINUTES = 15 * 60 + 30;
 /** Sessions a daily series may trail the latest completed session and still count as fresh. */
-export const FRESH_MAX_SESSIONS_BEHIND = 1;
+const FRESH_MAX_SESSIONS_BEHIND = 1;
 /** Sessions checked for gaps and invalid bars. */
 export const DEFAULT_WINDOW_SESSIONS = 60;
 /** Quote sources that stream exchange ticks in real time; every other source is delayed. */

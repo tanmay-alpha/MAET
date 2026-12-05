@@ -21,7 +21,7 @@ export function formatChange(value: number | undefined): string {
   return `${rounded > 0 ? "+" : ""}${rounded.toFixed(2)}%`;
 }
 
-export function sourceName(source: string): string {
+function sourceName(source: string): string {
   return ({ angelone: "Angel One", yahoo: "Yahoo Finance" } as Record<string, string>)[source] ?? source;
 }
 
@@ -30,7 +30,7 @@ export function quoteTooltip(quote: MarketQuote): string {
   return `${quoteSourceLabel(quote.source, quote.delayed)}${quote.quality === "stale" ? " · stale" : ""} · ${quoteTime(quote.ts)} IST`;
 }
 
-export function quoteTime(timestamp: string): string {
+function quoteTime(timestamp: string): string {
   return new Date(timestamp).toLocaleString("en-IN", {
     timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "numeric",
     hour: "2-digit", minute: "2-digit", hour12: false,

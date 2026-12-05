@@ -39,7 +39,7 @@ function isLocalHost(host: string): boolean {
  * a previous demo seed: users other than the demo user (public.users or Supabase's auth.users),
  * or companies that are not seeded DEMO- rows.
  */
-export async function nonDemoContentsReason(sql: postgres.Sql): Promise<string | null> {
+async function nonDemoContentsReason(sql: postgres.Sql): Promise<string | null> {
   const [row] = await sql<{ public_users: number | null; auth_users: number | null; companies: number | null }[]>`
     SELECT
       CASE WHEN to_regclass('public.users') IS NULL THEN NULL

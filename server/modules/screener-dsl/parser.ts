@@ -10,7 +10,7 @@ import { TokenKind, type Token, TokenizeError } from "./tokenizer";
 import { ParseError } from "./types";
 import type { NlNode, NlField, NlOperator } from "@shared/screener/ast";
 
-export class ParseResult {
+class ParseResult {
   constructor(
     public success: boolean,
     public ast: NlNode | null,

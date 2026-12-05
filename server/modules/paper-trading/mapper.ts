@@ -8,7 +8,7 @@ import type {
   PaperOutboxEventRow,
 } from "./contracts";
 
-export function parseFiniteDatabaseNumber(
+function parseFiniteDatabaseNumber(
   value: string | number | null | undefined,
   field: string
 ): number {

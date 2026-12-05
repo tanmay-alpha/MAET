@@ -143,7 +143,7 @@ export function sharpeRatio(values: readonly number[], dates: readonly string[])
 }
 
 /** Trades whose entry filled on a market date inside [from, to] (inclusive). */
-export function tradesEnteredInWindow<T extends Pick<TradeObservation, "entryFillTs">>(trades: readonly T[], from: string, to: string): T[] {
+function tradesEnteredInWindow<T extends Pick<TradeObservation, "entryFillTs">>(trades: readonly T[], from: string, to: string): T[] {
   return trades.filter((t) => {
     if (!t.entryFillTs) return false;
     const date = marketDateKey(t.entryFillTs);
@@ -171,7 +171,7 @@ export function turnover(trades: readonly TradeObservation[], averageEquity: num
 }
 
 /** Names of the cost/fill assumptions that are not identical across all runs. */
-export function differingCostAssumptions(assumptions: readonly CostAssumptions[]): Array<keyof CostAssumptions> {
+function differingCostAssumptions(assumptions: readonly CostAssumptions[]): Array<keyof CostAssumptions> {
   if (assumptions.length < 2) return [];
   const keys = Object.keys(assumptions[0]) as Array<keyof CostAssumptions>;
   return keys.filter((key) => assumptions.some((a) => a[key] !== assumptions[0][key]));
@@ -182,7 +182,7 @@ function distinct<T>(values: readonly T[]): T[] {
 }
 
 /** Why the compared runs are not like-for-like; empty when they are. */
-export function comparisonFlags(runs: readonly ComparisonInput[]): ComparisonFlag[] {
+function comparisonFlags(runs: readonly ComparisonInput[]): ComparisonFlag[] {
   const flags: ComparisonFlag[] = [];
   const costFields = differingCostAssumptions(runs.map((r) => r.costAssumptions));
   if (costFields.length > 0) {

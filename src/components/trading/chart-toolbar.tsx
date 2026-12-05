@@ -25,7 +25,7 @@ export interface DrawingTool {
   key: string;
 }
 
-export const DRAWING_TOOLS: DrawingTool[] = [
+const DRAWING_TOOLS: DrawingTool[] = [
   { id: "trend", name: "Trendline", icon: TrendingUp, key: "t" },
   { id: "horizontal", name: "Horizontal line", icon: Minus, key: "h" },
   { id: "vertical", name: "Vertical line", icon: Plus, key: "v" },

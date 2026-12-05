@@ -23,12 +23,6 @@ export const CreateStrategyInputSchema = z.object({
 });
 export type CreateStrategyInput = z.infer<typeof CreateStrategyInputSchema>;
 
-export const UpdateStrategyDraftInputSchema = z.object({
-  strategyId: z.string().uuid(),
-  definition: StrategyDefinitionSchema,
-});
-export type UpdateStrategyDraftInput = z.infer<typeof UpdateStrategyDraftInputSchema>;
-
 export const CreateVersionInputSchema = z.object({
   strategyId: z.string().uuid(),
 });

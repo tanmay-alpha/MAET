@@ -18,7 +18,7 @@ const DEFAULT_POLICY: RetryPolicy = {
   retryableErrorCodes: ["FETCH_FAILED", "RATE_LIMITED", "TIMEOUT", "SERVER_ERROR"],
 };
 
-export const RETRY_POLICIES: Record<string, RetryPolicy> = {
+const RETRY_POLICIES: Record<string, RetryPolicy> = {
   "nse-equities": {
     ...DEFAULT_POLICY,
     maxRetries: 3,
@@ -49,11 +49,11 @@ export const RETRY_POLICIES: Record<string, RetryPolicy> = {
   },
 };
 
-export function getRetryPolicy(source: string): RetryPolicy {
+function getRetryPolicy(source: string): RetryPolicy {
   return RETRY_POLICIES[source] ?? DEFAULT_POLICY;
 }
 
-export function calculateBackoffMs(policy: RetryPolicy, attempt: number): number {
+function calculateBackoffMs(policy: RetryPolicy, attempt: number): number {
   const delay = policy.initialDelayMs * Math.pow(policy.backoffFactor, attempt);
   return Math.min(delay, policy.maxDelayMs);
 }

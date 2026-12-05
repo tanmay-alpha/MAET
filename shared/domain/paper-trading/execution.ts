@@ -98,7 +98,7 @@ export class PaperExecutionError extends Error {
   }
 }
 
-export function getErrorMessage(error: unknown): string {
+function getErrorMessage(error: unknown): string {
   return error instanceof Error
     ? error.message
     : "Unknown paper execution error";

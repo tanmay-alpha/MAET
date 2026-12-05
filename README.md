@@ -1,290 +1,664 @@
-# MAET — Market Analytics & Execution Terminal
+<div align="center">
+
+# 📈 MAET
+
+### Market Analytics & Execution Terminal
+
+**A research and paper-trading terminal for Indian equities (NSE & BSE): screen, chart, backtest, stress-test and paper-trade with statutory Indian costs, without a single real-money order.**
 
 [![CI Validation Workflow](https://github.com/tanmay-alpha/MAET/actions/workflows/ci.yml/badge.svg)](https://github.com/tanmay-alpha/MAET/actions/workflows/ci.yml)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.8-blue.svg)](https://www.typescriptlang.org/)
-[![Bun](https://img.shields.io/badge/Bun-1.3.14-black.svg)](https://bun.sh/)
-[![React](https://img.shields.io/badge/React-19-61dafb.svg)](https://react.dev/)
-[![Database](https://img.shields.io/badge/PostgreSQL-Supabase-3ecf8e.svg)](https://supabase.com/)
-[![Warehouse](https://img.shields.io/badge/Analytics-Google%20BigQuery-4285f4.svg)](https://cloud.google.com/bigquery)
+[![Live demo](https://img.shields.io/badge/live%20demo-maet--pi.vercel.app-000000?logo=vercel&logoColor=white)](https://maet-pi.vercel.app)
+[![API health](https://img.shields.io/badge/API-%2Fapi%2Fhealth-46E3B7?logo=render&logoColor=white)](https://maet.onrender.com/api/health)
 
-> **MAET** is a quantitative research, market-data and paper-trading terminal for Indian equities (NSE & BSE).  
-> Backtests evaluate rules on bar *i−1* and fill at bar *i*'s open; paper fills require a fresh live quote and pay the statutory Indian equity charges. [docs/RESEARCH_ENGINE.md](docs/RESEARCH_ENGINE.md) states exactly what is and is not guaranteed.
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Bun](https://img.shields.io/badge/Bun-1.3.14-000000?logo=bun&logoColor=white)](https://bun.sh/)
+[![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev/)
+[![TanStack Start](https://img.shields.io/badge/TanStack-Start-FF4154?logo=reactquery&logoColor=white)](https://tanstack.com/start)
+[![tRPC](https://img.shields.io/badge/tRPC-11-2596BE?logo=trpc&logoColor=white)](https://trpc.io/)
+[![Tailwind CSS](https://img.shields.io/badge/Tailwind-4-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Supabase-3FCF8E?logo=supabase&logoColor=white)](https://supabase.com/)
+[![Redis](https://img.shields.io/badge/Redis-Upstash-DC382D?logo=redis&logoColor=white)](https://upstash.com/)
+[![Drizzle](https://img.shields.io/badge/ORM-Drizzle-C5F74F?logo=drizzle&logoColor=black)](https://orm.drizzle.team/)
+[![Playwright](https://img.shields.io/badge/E2E-Playwright-2EAD33?logo=playwright&logoColor=white)](https://playwright.dev/)
 
-- **Live Web Frontend**: [https://maet-pi.vercel.app/](https://maet-pi.vercel.app/) (every response carries `x-maet-build: <commit>`)
-- **Backend Service**: Render (`https://maet.onrender.com`; liveness `/api/health`, readiness `/api/ready`)
-- **Operational Database**: Supabase PostgreSQL (via Drizzle ORM)
-- **Analytics Data Warehouse (optional)**: Google BigQuery, written only by the ingestion engine; the dataset comes from `BIGQUERY_DATASET` (no default)
-- **Cache & Real-time Layer**: in-process quote cache and tick bus; Redis (`UPSTASH_REDIS_URL`) for the Yahoo candle cache, the optional shared rate-limit store, the daily-processor lock and paper-notification pub/sub; Server-Sent Events (SSE)
-- **Code-grounded engineering docs**: [Architecture](docs/ARCHITECTURE.md), [Paper trading engine](docs/PAPER_TRADING_ENGINE.md), [Research engine](docs/RESEARCH_ENGINE.md), [Interview notes](docs/INTERVIEW_NOTES.md), [Engineering audit](docs/engineering-audit.md), [Test evidence](docs/test-evidence.md), [Deployment verification](docs/deployment-verification.md) (these follow the code; where this README differs, they win)
+**[Live app](https://maet-pi.vercel.app)** · **[API liveness](https://maet.onrender.com/api/health)** · **[API readiness](https://maet.onrender.com/api/ready)** · **[Architecture](docs/ARCHITECTURE.md)** · **[Paper engine](docs/PAPER_TRADING_ENGINE.md)** · **[Research engine](docs/RESEARCH_ENGINE.md)** · **[Deployment](docs/DEPLOYMENT.md)**
 
-> **Production status (2026-11-19).** The Supabase project and Upstash Redis database the Render service was configured with no longer exist (both hostnames return NXDOMAIN). The backend runs the latest commit but `/api/ready` answers 503 with `database=false, redis=false`, so account features, stored candles and saved data are unavailable until new data stores are provisioned. The runbook is in [docs/deployment-verification.md](docs/deployment-verification.md#ops-1-runbook-restoring-the-data-stores). Locally, every feature runs against Docker Postgres/Redis or the synthetic demo.
+</div>
+
+> [!IMPORTANT]
+> MAET is a **research and simulation** product. No code path sends an order to a broker, nothing here is investment advice, and every price on screen carries its source and delay. Fills only happen against fresh, live quotes, and the UI says so when it cannot get one.
+
+> [!NOTE]
+> The backend runs on Render's free plan, which sleeps when idle: the first request after a quiet period can take a while as the instance wakes. Every response from the frontend carries `x-maet-build: <commit>`, and `/api/health` reports the backend commit, so you can always see which revision you are looking at.
 
 ---
 
-## 1. System Overview & Core Capabilities
+## 📚 Table of contents
 
-MAET combines screening, strategy research, paper trading, investing tools and world-event context for Indian equities in one web terminal. Every figure shown comes from a named source with its timestamp; when a source or the database is unavailable, the page says so instead of showing placeholder numbers.
+- [What MAET is](#-what-maet-is)
+- [Feature tour](#-feature-tour)
+  - [Research](#research)
+  - [Paper trading](#paper-trading)
+  - [Strategy Lab](#strategy-lab)
+  - [Options and the Payoff Lab](#options-and-the-payoff-lab)
+  - [World Monitor](#world-monitor)
+  - [Data quality](#data-quality)
+  - [Accounts and demo mode](#accounts-and-demo-mode)
+- [Architecture](#-architecture)
+  - [System context](#system-context)
+  - [Inside the single web process](#inside-the-single-web-process)
+  - [Request flow: REST, tRPC and SSE](#request-flow-rest-trpc-and-sse)
+  - [Market data pipeline](#market-data-pipeline)
+  - [Paper order lifecycle](#paper-order-lifecycle)
+  - [Fill and matching sequence](#fill-and-matching-sequence)
+  - [Strategy job pipeline](#strategy-job-pipeline)
+  - [Authentication flow](#authentication-flow)
+  - [Data model](#data-model)
+- [Tech stack](#-tech-stack)
+- [Repository structure](#-repository-structure)
+- [Getting started](#-getting-started)
+- [Scripts](#-scripts)
+- [Testing strategy](#-testing-strategy)
+- [Deployment](#-deployment)
+- [Security model](#-security-model)
+- [Design decisions and trade-offs](#-design-decisions-and-trade-offs)
+- [Honest limitations](#-honest-limitations)
+- [Data sources and licensing](#-data-sources-and-licensing)
+- [FAQ and troubleshooting](#-faq-and-troubleshooting)
+- [Documentation](#-documentation)
 
-- **Screener & market pages**: 70 registered calculators (technical, fundamental, scanner, portfolio), Gainers/Losers sorted by change %, a public NIFTY 50 heatmap and source labels taken from the API response.
-- **Charts**: TradingView Lightweight Charts with an IST (exchange-time) axis, dividend and split markers, and paper/backtest trade markers placed on the bar that contains them.
-- **Strategy Lab**: backtests, walk-forward analysis, parameter-robustness heatmaps, bar replay and run comparison.
-- **Paper trading**: market/limit/stop orders with OCO brackets, 5× margin, serializable fills and a ledger. `/portfolio` shows the cash ledger (running balance in INR) and reconciles opening cash + realised P&L − charges = cash and cash + unrealised P&L = equity against it.
-- **Accounts** (`/login`): email + password sign-in, sign-up (with the "check your email" step when the Supabase project confirms emails) and sign-out, against Supabase Auth's REST API with the public anon key. A session whose refresh token is revoked signs the browser out and says the session expired; signing out or switching user clears every cached query.
-- **Returns & tax** (`/portfolio`): XIRR of the paper account and an Indian capital-gains estimate (s.111A/s.112A, the 23 Jul 2024 rate change, ₹1.25 lakh exemption, loss set-off, 4% cess).
-- **Import portfolio** (`/import`): analyse a Zerodha or Groww tradebook (or any CSV) in the browser — FIFO holdings, realised gains per FY, tax estimate and XIRR. The file is never uploaded.
-- **Payoff Lab** (`/payoff`): multi-leg options builder with exact breakevens and max profit/loss, Black-Scholes Greeks and a scenario grid.
-- **World Monitor** (`/world`): USGS earthquakes, NASA EONET events, GDELT headlines and World Bank GDP/CPI on one page, with rule-based Indian-sector exposure hints (labelled as hints, not predictions).
-- **Market-data quality** (`/data-quality`, public): freshness of every tracked symbol against the latest completed NSE session (IST, holiday calendar), missing sessions and invalid bars over 60 sessions, last quote with its source and a Delayed/Real-time label, fundamentals and corporate-action coverage, and pipeline gaps detected from the tables themselves. Admins also get job-queue, ingestion-retry, dead-letter and database/Redis status.
-- **Run reports & comparison** (`/research/reports`): each completed backtest gets a report with the strategy version hash, engine versions, server commit, data window, candle fingerprint, effective costs and a SHA-256 reproducibility hash, downloadable as JSON and CSV. Compare 2–4 runs on their shared dates only, with warnings when cost or fill assumptions differ.
-- **Synthetic demo** (`bun run seed:demo`): a deterministic synthetic dataset (fictitious `DEMO-` companies on the NSE calendar, a paper account, saved screens and a backtest produced by the real engine), labelled as synthetic everywhere it appears. See §5.
+---
+
+## 🧭 What MAET is
+
+MAET puts the whole loop of discretionary and systematic equity research for the Indian market into one web terminal: find a stock, read its chart and corporate actions, write a rule-based strategy, backtest it with Indian statutory charges, check whether its best parameters are a fluke, and then practise trading it in a margin-accounted paper account that only fills against live prices.
+
+| | |
+|---|---|
+| 🔎 **Research** | Screener with saved screens and per-row source labels, stock pages with dividends and splits on the chart, a NIFTY 50 heatmap, peer comparison, watchlists and alerts. |
+| 💼 **Paper trading** | `MARKET`, `LIMIT` and `STOP_LOSS_LIMIT` orders with OCO brackets, 5× margin, short selling, SERIALIZABLE fills, an append-only ledger with reconciliation, XIRR and a capital-gains estimate. |
+| 🧪 **Strategy Lab** | Rule templates and an AST strategy language, look-ahead-safe backtests (signal on bar *i−1*, fill at bar *i*'s open), parameter sweeps with a robustness heatmap and the probability of backtest overfitting, walk-forward analysis, reproducible run reports. |
+| 🎯 **Options** | Multi-leg Payoff Lab with exact breakevens, analytic max profit/loss (including "Unlimited"), Black-Scholes Greeks and a scenario grid; options-chain snapshots from Angel One. |
+| 🌍 **World Monitor** | USGS earthquakes, NASA EONET events, GDELT headlines and World Bank macro on one map, with rule-based (not predictive) links to Indian sectors. |
+| 🩺 **Data quality** | A public page that measures freshness, gaps and invalid bars of every stored series against the NSE calendar, and lists pipeline gaps detected from the tables themselves. |
+
+Three principles run through the code:
+
+1. **Every number has a source.** Quotes carry `source`, `quality` (`live`, `delayed`, `stale`, `synthetic`) and a timestamp. A delayed Yahoo price is labelled delayed and is never used to fill a paper order by default.
+2. **Unavailable means unavailable.** If the account cannot load, the session expired or the database is down, the page shows a status line and a Retry button, not a plausible-looking default balance.
+3. **Money-moving state lives in PostgreSQL.** Paper fills take a row lock on the account, run at SERIALIZABLE isolation with retries, and are protected by unique constraints and append-only triggers.
+
+---
+
+## 🗺️ Feature tour
+
+### Research
+
+- **Screener.** Presets (Gainers sorted by change % descending, Losers ascending, RSI, moving-average and cap-bucket filters), advanced filters, column sets and saved screens. Headers carry units, a missing value is "—" rather than 0, and the header states the price and fundamentals source with as-of times and stale flags.
+- **Stock page.** TradingView Lightweight Charts on an IST axis (NSE bars read 09:15–15:30), dividend (D) and split/bonus (S) markers placed on the first bar that trades ex, the last 10 corporate actions, and a provenance panel for every figure.
+- **Heatmap.** All-NSE heatmap and breadth for signed-in users; the NIFTY 50 from public quotes otherwise, with the quote source and time on the panel.
+- **Landing.** Public market watch and index strip from one public quotes call, with the provider label.
+
+<details>
+<summary><b>More research pages</b></summary>
+
+| Route | What it does |
+|---|---|
+| `/chart/:symbol`, `/chart-grid` | Full chart with timeframes, SMA/EMA/RSI/MACD/volume, paper fills and backtest trades drawn on the bar that contains them; a multi-symbol grid. |
+| `/compare` | Peer comparison. |
+| `/universe` | NSE stock universe browser. |
+| `/watchlists`, `/alerts` | Server-side watchlists and alerts; alerts are evaluated on live ticks by an in-process worker. |
+| `/journal` | Research journal and trade theses linked to orders. |
+| `/news`, `/futures` | Labelled placeholders: no news or futures feed is connected, and the pages say so. |
+
+</details>
+
+### Paper trading
+
+- **Portfolio ledger and reconciliation.** Every cash movement is a ledger row (`INITIAL_CASH`, `TRADE_REALIZED_PNL`, `EXECUTION_FEE`) with the balance after it, and `/portfolio` proves opening cash + realised P&L − charges = cash and cash + unrealised P&L = equity.
+- **Tradebook import** (`/import`). A Zerodha Console tradebook, Groww order history or any mapped CSV is parsed **in the browser** (the file is never uploaded) into FIFO holdings, realised gains per financial year and XIRR. "Fill from MAET quotes" sends only the symbol list.
+- **Responsive terminal.** Below 1024 px the sidebar becomes a slide-over and the terminal stacks account, chart and order tabs.
+- **Order types.** `MARKET`, `LIMIT` and `STOP_LOSS_LIMIT`. `MARKET` and `LIMIT` entries may carry a stop-loss and take-profit; on the first fill they become a take-profit `LIMIT` and a stop-market exit linked as OCO, sized to the filled quantity.
+- **Honest fills.** `MARKET` orders fill only while the NSE session is `OPEN` (09:15–15:30 IST, holidays excluded) against a quote from the order's own exchange that is live, not synthetic and at most `PAPER_EXECUTION_MAX_QUOTE_AGE_MS` old (15 s by default). Resting orders fill on live ticks, at most 10% of the volume traded since the previous tick, so a large order fills gradually.
+- **Margin account.** 5× leverage, maintenance margin at 80% of allocated margin, short selling allowed; a 2-second risk monitor detects margin calls and liquidates. A fill that only reduces a position is never margin-rejected, so stops still work on an under-margined account.
+- **Costs.** One statutory schedule shared with backtests: STT, exchange transaction charges, SEBI fee, stamp duty and 18% GST, side-aware and rounded to paise, plus slippage tiered by order value.
+- **Returns and tax** (`/portfolio`). XIRR of the current account generation (Newton's method on $x=\ln(1+r)$ with a bisection fallback; `null`, never a wrong number, when there is no root) and an Indian capital-gains estimate: STCG s.111A / LTCG s.112A, the 23 Jul 2024 rate change (15% → 20%, 10% → 12.5%), the ₹1.25 lakh exemption for FY 2024–25 onward, loss set-off in the order the Act allows and 4% cess. Surcharge and slab rates are not modelled, and the page says so.
+- **Realtime.** Fill, order and account events go to a transactional outbox, are published through Redis and fan out over Server-Sent Events on `/api/paper/stream`; when Redis is down the stream answers 503 and the UI polls (every 3 s with working orders, otherwise 10 s).
+
+Full mechanics: [docs/PAPER_TRADING_ENGINE.md](docs/PAPER_TRADING_ENGINE.md).
+
+### Strategy Lab
+
+- **Templates and strategy language.** Seven rule templates (SMA/EMA crossover, RSI mean reversion, MACD, Donchian breakout, Bollinger mean reversion, RSI + MACD), each with its idea and where it fails. Strategies are an AST (`shared/strategy/`) saved as immutable, hashed versions.
+- **Backtest.** Rules evaluated on bar *i−1*, filled at bar *i*'s open; total and annualised return, Sharpe, Sortino, Calmar, max drawdown, Ulcer index, win rate, profit factor and payoff ratio.
+- **Parameter sweeps.** A Sharpe heatmap over two parameters, neighbour-stability scoring, flags (`OVERFIT_RISK`, `PARAMETER_INSTABILITY`, `LOW_SAMPLE_SIZE`, `HIGH_COST_DRAG`) and the **probability of backtest overfitting** via CSCV (Bailey, Borwein, López de Prado and Zhu, 2015), shown with its trial count and labelled as a retrospective in-sample pick.
+- **Look-ahead safety, tested metamorphically.** A run truncated at time *T*, or with every bar after *T* replaced by unrelated data, must reproduce the full run's trades and equity before *T*; changing the fill bar's high, low, close or volume must not change anything decided at its open.
+- **Risk gates.** `maximumDrawdownPercent` flattens and stops trading; `maximumDailyLossPercent` flattens and blocks entries until the next IST day; equity at or below zero always stops. Settings the engine does not implement are rejected by validation instead of silently ignored.
+- **Walk-forward analysis.** Exact training → validation → test windows that tile the range; parameters picked by best training Sharpe; rejected windows hold cash and still count in every out-of-sample aggregate; Walk-Forward Efficiency is `null` with a reason when in-sample performance is not positive; benchmark = buy-and-hold over the same dates with the same costs.
+- **Run reports** (`/research/reports`). Each completed backtest records the strategy version hash, engine versions, server commit, data window, candle fingerprint, effective costs and a SHA-256 reproducibility hash, downloadable as JSON and CSV; 2–4 runs can be compared on their shared dates, with warnings when their assumptions differ.
+- **Bar replay** (`/replay`) and **deployments** (`/strategies/:id/deployments`). Replay steps through history bar by bar; live deployment stays disabled in the UI because the signal evaluator runs only as a separate script.
+
+Full mechanics: [docs/RESEARCH_ENGINE.md](docs/RESEARCH_ENGINE.md).
+
+### Options and the Payoff Lab
+
+- **Exact, not sampled.** Expiry payoff is piecewise linear, so `expiryProfile` evaluates it at every strike: breakevens and max profit/loss are solved analytically, and the slope beyond the highest strike decides "Unlimited" without any large-number threshold.
+- **Black-Scholes** price and Greeks (theta per calendar day, vega and rho per percentage point), checked against put-call parity and central finite differences; a spot-move × day scenario grid with an IV-shift slider.
+- **Shareable.** The whole lab lives in the URL; invalid parameters are dropped instead of breaking the page. Index lot defaults follow NSE circular NSE/FAOP/70616 (NIFTY 65, BANKNIFTY 30, FINNIFTY 60) and stay editable. Premiums are your inputs, not live quotes.
+- **Options chain** (`/options/:underlying`) shows persisted Angel One chain snapshots ingested by an admin; missing observations show as unavailable. "Open in Payoff Lab" pre-fills the lab.
+
+### World Monitor
+
+- USGS M4.5+ earthquakes (24 h) and NASA EONET open events (7 days) on a MapLibre GL map (OpenFreeMap dark style, attribution kept); GDELT headlines on sanctions, oil supply, shipping routes, rate decisions, export bans and conflict; World Bank GDP growth and CPI for India, the US, China, the euro area, Japan and the UK.
+- **Exposure hints** come from a data-driven rule set (`shared/world/exposure-rules.ts`) that maps an event's region, category or headline keywords to Indian sectors and NSE symbols, and shows the exact rule that matched. They are labelled "Rule-based exposure hints, not predictions."
+- Per-source TTL caches (USGS 1 min, EONET 5 min, GDELT 15 min per topic, World Bank 24 h) keep serving the last good payload, marked stale with its original timestamp, when a source fails. Render cannot reach EONET or GDELT, so the page fetches those two from the browser with the same normaliser and labels them "fetched by your browser".
+- The TradingView ticker tape is display-only; MAET never reads those numbers.
+
+### Data quality
+
+`/data-quality` is public. It measures every tracked symbol against the latest completed NSE session (IST, holiday calendar): freshness, missing sessions and invalid bars over the last 60 sessions, last quote with source and Delayed/Real-time label, fundamentals and corporate-action coverage, and **pipeline gaps detected from the tables themselves** (for example fundamentals without availability dates). Admins also get job queues, ingestion retries, the dead-letter queue and database/Redis status on `/admin/data-quality`.
+
+### Accounts and demo mode
+
+- **Sign-in** (`/login`): email + password sign-in, sign-up (with the "check your email" step when the Supabase project confirms emails), password reset by email, and sign-out, against Supabase Auth's REST API with the public anon key. A revoked session signs the browser out and says the session expired; signing out or switching user clears every cached query.
+- **Synthetic demo** (`bun run seed:demo`): eight fictitious `DEMO-` companies with 2026 daily bars on the real NSE calendar, a demo user with a paper account and four fills made through the real fill writer, three saved screens and a backtest produced by the real engine. A demo build (`MAET_DEMO_MODE=1` + `VITE_MAET_DEMO_MODE=1`) shows a permanent "Demo — synthetic data, not market data" banner; quote labels always follow each quote's own source.
+
+---
+
+## 🏗️ Architecture
+
+MAET is a Bun workspace monorepo with three packages: `src/` (the React frontend), `server/` (the Nitro backend) and `shared/` (pure domain logic and Zod contracts used by both). The deep dive with file citations for every claim is [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+### System context
+
+```mermaid
+flowchart LR
+    user(["👤 Browser"])
+
+    subgraph vercel["Vercel · maet-pi.vercel.app"]
+        fe["TanStack Start SSR app<br/>React 19 · src/"]
+        feq["Same-origin fallback<br/>/api/market/* routes"]
+    end
+
+    subgraph render["Render · maet.onrender.com · one free web service"]
+        api["Nitro / h3 server<br/>REST · tRPC · SSE"]
+        orch["In-process orchestrator<br/>quote store · tick bus · order matcher<br/>risk monitor · alerts · daily processor"]
+        jobs["Strategy job runner<br/>backtests · sweeps · walk-forward"]
+    end
+
+    subgraph supa["Supabase"]
+        auth["Supabase Auth<br/>GoTrue + JWKS"]
+        pg[("PostgreSQL<br/>via Supavisor pooler")]
+    end
+
+    redis[("Upstash Redis<br/>candle cache · locks<br/>rate limits · paper pub/sub")]
+    angel["Angel One SmartAPI<br/>REST + WebSocket"]
+    yahoo["Yahoo Finance<br/>delayed quotes · candles<br/>dividends · splits"]
+    nse["NSE<br/>company master · indices"]
+    world["USGS · NASA EONET<br/>GDELT · World Bank"]
+    bq[("BigQuery<br/>optional sink")]
+
+    user --> fe
+    user -- "sign-in, sign-up, reset" --> auth
+    fe -- "REST · tRPC · SSE<br/>Bearer JWT" --> api
+    fe -. "backend unreachable" .-> feq
+    feq --> yahoo
+    api --> orch
+    api --> jobs
+    api --> pg
+    api --> redis
+    api -- "verify JWT (JWKS)" --> auth
+    orch --> angel
+    api --> yahoo
+    orch --> nse
+    api --> world
+    api -.-> bq
+```
+
+### Inside the single web process
+
+`startOrchestrator()` boots everything below inside one Node process on Render; Nitro's `close` hook runs a bounded (20 s) graceful shutdown in reverse order.
+
+| Component | Behaviour |
+|---|---|
+| `quoteStore` | Latest tick per symbol in memory, fed by the tick bus. Quotes are **not** cached in Redis. |
+| `AngelOneWorker` | Logs in (retry 15 s, fresh login daily at 08:30 IST) and streams subscribed NSE tokens over the SmartAPI WebSocket, within a 1,000-token budget filled in priority order: paper interest, then alerts, then stream viewers. |
+| `OrderMatcherWorker` | Matches resting paper orders on every executable tick and runs the 2 s margin monitor. |
+| `alertEvaluatorWorker` | Evaluates active alerts on ticks. |
+| `CandleWriter`, `MarketClockWorker` | One-minute bars from ticks; market-phase events once per second. |
+| Daily processor | After 18:30 IST on trading days, under a Redis `SET NX` lock: company master, candles and quote snapshots, fundamentals, Yahoo corporate actions, market-cap buckets, candle retention. |
+| Paper outbox publisher | Claims outbox events, publishes them to Redis and marks them in one transaction (at-least-once). |
+| Strategy job runner | Executes queued backtests, sweeps and walk-forward runs one at a time (unless `STRATEGY_JOBS_IN_PROCESS=false`). |
+| Portfolio snapshot job | Writes the daily paper equity snapshot after each NSE close. |
+
+### Request flow: REST, tRPC and SSE
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant B as Browser
+    participant MW as Middleware<br/>CORS · rate limit · body cap
+    participant R as REST /api/market/*
+    participant T as tRPC /api/trpc/*
+    participant Q as quote-service
+    participant DB as PostgreSQL
+    participant RD as Redis
+    participant S as SSE streams
+
+    B->>MW: GET /api/market/quotes?symbols=RELIANCE,TCS
+    MW->>R: allowed (token bucket per IP)
+    R->>Q: loadQuotes(symbols)
+    Q-->>R: fresh stream tick, else Angel One REST, else Yahoo (delayed)
+    R-->>B: quotes + source, delayed, marketPhase, errors
+
+    B->>MW: GET /api/trpc/paperTrading.getState?input=… (Bearer JWT)
+    MW->>MW: verify JWT, per-IP and per-user buckets
+    MW->>T: event.context.auth
+    T->>DB: queries filtered by userId
+    T-->>B: typed result (Zod-validated input)
+
+    B->>S: GET /api/market/stream?symbols=…
+    S-->>B: snapshot, then ticks coalesced every 200 ms
+    B->>S: GET /api/paper/stream (Bearer JWT)
+    RD-->>S: outbox events via one shared subscriber
+    S-->>B: PAPER_ORDER_FILLED, PAPER_ACCOUNT_UPDATED, heartbeat
+    Note over B,S: Redis down → /api/paper/stream answers 503 and the UI polls
+```
+
+- Queries are `GET /api/trpc/<path>?input=…`, mutations `POST`; batching is disabled to prevent request amplification, and each tRPC request has a 30 s timeout.
+- Public market fetches go to the backend first (12 s timeout) and fall back to same-origin TanStack routes on Vercel, which effectively serve delayed Yahoo data.
+- The market stream is unauthenticated but bounded: 100 connections per process, 20 per IP (`MARKET_STREAM_MAX_PER_IP`), catalogued symbols only.
+
+### Market data pipeline
 
 ```mermaid
 flowchart TB
-    subgraph Providers["Market Data Sources"]
-        NSE["NSE Master\n(Company & Index Universe)"]
-        Angel["Angel One SmartAPI\n(Live NSE Quotes: REST + WebSocket; Option Chains)"]
-        Yahoo["Yahoo Finance\n(Delayed Quotes & Historical Candles)"]
+    subgraph sources["Providers"]
+        ws["Angel One WebSocket<br/>live NSE ticks"]
+        rest["Angel One REST<br/>FULL quote snapshots"]
+        yq["Yahoo Finance<br/>delayed quotes · candles · events"]
+        nm["NSE company master<br/>index constituents"]
     end
 
-    subgraph Ingestion["Ingestion & Validation"]
-        Daily["Daily Processor\n(in-process, after 18:30 IST)"]
-        Pipelines["Ingestion Pipelines\n(admin-triggered; validation, retries, dead-letter queue)"]
-        CalcEngine["Calculation Engine\n(70 registered calculators)"]
+    subgraph live["Live path (in memory)"]
+        bus(("tick bus"))
+        qs["quoteStore"]
+        cw["CandleWriter<br/>1-minute bars"]
+        om["Order matcher<br/>+ risk monitor"]
+        al["Alert evaluator"]
+        ms["/api/market/stream<br/>SSE"]
     end
 
-    subgraph Storage["Persistence"]
-        DB[("Supabase PostgreSQL\n(Drizzle ORM)")]
-        BQ[("Google BigQuery\n(optional analytics sink)")]
-        Redis[("Redis\n(Candle Cache, Locks, Rate Limits, Paper Pub/Sub)")]
+    subgraph batch["Batch path"]
+        dp["Daily processor<br/>after 18:30 IST · Redis lock"]
+        ing["Ingestion engine<br/>admin-triggered · validation<br/>retries · dead-letter queue"]
     end
 
-    subgraph Backend["Backend Application (Render / Nitro, one web service)"]
-        Live["In-process Quote Cache & Tick Bus"]
-        API["REST & SSE Endpoints"]
-        TRPC["Type-Safe tRPC Routers"]
-        Research["Backtest Runner & Walk-Forward\n(in-process job runner)"]
-        Paper["Paper Trading Matcher & Margin Engine"]
+    subgraph store["Persistence"]
+        pg[("PostgreSQL<br/>candles · quote_snapshots<br/>fundamentals · corporate_actions<br/>ingestion_runs · dead_letter_queue")]
+        rc[("Redis<br/>Yahoo candle cache")]
+        bq[("BigQuery<br/>optional")]
     end
 
-    subgraph Frontend["Interactive Terminal UI (Vercel / React 19)"]
-        ScreenerUI["Screener & DSL Query Builder"]
-        ChartUI["Candlestick & Technical Charts"]
-        PortfolioUI["Portfolio Views"]
-        WFOUI["Walk-Forward & Heatmap Explorer"]
-        TradingUI["Paper Trading & Order Books"]
-    end
-
-    Angel --> Live
-    Yahoo --> Live
-    Live --> Paper
-    Live --> API
-    NSE --> Daily
-    Yahoo --> Daily
-    Daily --> DB
-    Providers --> Pipelines
-    Pipelines --> DB
-    Pipelines --> BQ
-    CalcEngine --> DB
-    CalcEngine --> BQ
-
-    DB --> TRPC
-    Redis --> API
-    Research --> TRPC
-    Paper --> TRPC
-    Paper --> DB
-
-    API --> Frontend
-    TRPC --> Frontend
+    ws --> bus
+    rest --> bus
+    yq -- "fallback, labelled delayed" --> bus
+    bus --> qs & cw & om & al & ms
+    nm --> dp
+    yq --> dp
+    dp --> pg
+    yq --> ing
+    ing -- "validated bars only" --> pg
+    ing -.-> bq
+    yq -.-> rc
+    pg --> consumers["Charts · screener · breadth<br/>backtests · data-quality report"]
 ```
 
-Quotes are served from the in-process cache, not Redis. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the request flows.
+Every quote is relabelled by `sessionQuality`: a broker quote is `delayed` outside the `OPEN` phase, so a 15:29 last-traded price cannot fill a paper order at 15:45. Ingested bars must have positive prices, `low ≤ open, close ≤ high`, integer volume ≥ 0 and a timestamp between 1990 and now.
+
+### Paper order lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING: MARKET or LIMIT placed · bracket take-profit created
+    [*] --> TRIGGER_PENDING: STOP_LOSS_LIMIT placed · bracket stop created
+    TRIGGER_PENDING --> TRIGGERED: tick crosses the stop
+    PENDING --> FILLED: fill completes the quantity
+    PENDING --> PARTIALLY_FILLED: fill capped by traded volume
+    TRIGGERED --> FILLED
+    TRIGGERED --> PARTIALLY_FILLED
+    PARTIALLY_FILLED --> PARTIALLY_FILLED: further partial fill
+    PARTIALLY_FILLED --> FILLED
+    PENDING --> CANCELLED: user cancel · reset · margin call · OCO · position closed
+    TRIGGER_PENDING --> CANCELLED: user cancel · reset · margin call · OCO
+    TRIGGERED --> CANCELLED: user cancel · reset · margin call · OCO
+    PARTIALLY_FILLED --> CANCELLED: remainder cancelled
+    PENDING --> REJECTED: liquidation close order could not fill
+    FILLED --> [*]
+    CANCELLED --> [*]
+    REJECTED --> [*]
+```
+
+A user `MARKET` order is inserted and filled in the same transaction; if the fill is refused, the whole transaction rolls back, so it ends `FILLED` or leaves no row at all.
+
+### Fill and matching sequence
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant WS as Angel One WebSocket
+    participant Bus as tick bus
+    participant M as OrderMatcherWorker
+    participant TP as Tick processor
+    participant DB as PostgreSQL
+    participant OB as Outbox → Redis → SSE
+
+    WS->>Bus: tick (NSE, live, cumulative volume)
+    Bus->>M: tick
+    M->>M: evaluateExecutionQuote: drop delayed, stale,<br/>synthetic or older than 15 s
+    M->>TP: processTick(tick)
+    TP->>TP: liquidityCap = max(1, ⌊10% × volume since last tick⌋)<br/>0 when nothing traded
+    TP->>DB: SELECT working orders for the symbol (no locks)
+    loop each candidate, own SERIALIZABLE transaction
+        TP->>DB: paper_accounts FOR UPDATE (skip unless ACTIVE)
+        TP->>DB: order FOR UPDATE · re-check status, generation, quote fingerprint
+        opt stop still TRIGGER_PENDING
+            TP->>DB: TRIGGERED when the price crosses the stop
+        end
+        TP->>DB: positions FOR UPDATE · bracket exits capped at the open position
+        TP->>DB: applyFill: fill, order, position, account,<br/>2 ledger rows, bracket exits, outbox events
+        TP->>DB: COMMIT (retry on 40001 / 40P01, at most 3 attempts)
+    end
+    DB-->>OB: PAPER_ORDER_FILLED · PAPER_POSITION_UPDATED · PAPER_ACCOUNT_UPDATED
+```
+
+Double fills are blocked in layers: the account row lock, the re-read under lock, the per-order fingerprint of the last quote that filled it, unique `(order_id, quote_fingerprint)` and `(order_id, execution_sequence)` constraints, and SERIALIZABLE retries. A client `idempotencyKey` (unique per user and account generation) makes retried requests return the original order with `idempotentReplay: true`.
+
+### Strategy job pipeline
+
+```mermaid
+flowchart LR
+    ui["Strategy Lab UI"] -- "strategyBacktests.createJob<br/>strategyOptimisation.createSweep / walk-forward" --> q
+    subgraph pgq["PostgreSQL job tables"]
+        q["QUEUED<br/>per-user advisory lock<br/>≤ 3 queued/running per kind"]
+        r["RUNNING<br/>heartbeat every 30 s"]
+        c["COMPLETED<br/>trades · equity points<br/>performance snapshot<br/>reproducibility metadata"]
+        f["FAILED / CANCELLED"]
+    end
+    q -- "claim oldest<br/>FOR UPDATE SKIP LOCKED" --> r
+    r --> run["runBacktestV3<br/>backtest · sweep · walk-forward workers"]
+    run --> c
+    r -- "time budget 15 min<br/>> 50,000 bars · error · cancel" --> f
+    c --> rep["/research/reports<br/>JSON + CSV, SHA-256 hash"]
+    sync["backtestV2.run<br/>(synchronous, inside the request)"] --> runs[("backtest_runs<br/>newest 50 per user")]
+```
+
+The runner yields to the event loop after every backtest, requeues stale `RUNNING` jobs and fails them once older than 6 hours. Set `STRATEGY_JOBS_IN_PROCESS=false` and run `bun run worker:strategy-jobs` to move it to its own process.
+
+### Authentication flow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant FE as Frontend /login
+    participant GT as Supabase Auth (GoTrue REST)
+    participant API as MAET backend
+    participant J as Supabase JWKS
+
+    U->>FE: email + password
+    FE->>GT: POST /auth/v1/token?grant_type=password (anon key)
+    GT-->>FE: access_token (JWT) + refresh_token
+    FE->>FE: store session in localStorage
+    FE->>API: tRPC call, Authorization: Bearer JWT
+    API->>J: createRemoteJWKSet (cached)
+    API->>API: verify signature, issuer, audience "authenticated"<br/>userId = sub · admin only from app_metadata.role
+    API-->>FE: data, or 401 → one refresh-and-retry → "session expired"
+
+    rect rgba(127,127,127,0.12)
+    note over U,GT: Password reset
+    U->>FE: "Forgot password" with email
+    FE->>GT: POST /auth/v1/recover?redirect_to=<origin>/login
+    GT-->>U: email link (same answer whether or not the account exists)
+    U->>FE: opens link: session in the URL fragment (type=recovery)
+    FE->>FE: strip fragment from history first
+    FE->>GT: GET /auth/v1/user with the fragment token
+    GT-->>FE: user (token accepted) → session stored
+    FE->>FE: /login?setPassword=1
+    U->>FE: new password
+    FE->>GT: PUT /auth/v1/user {password}
+    end
+
+    U->>FE: sign out
+    FE->>GT: refresh if expired (5 s bound), clear local session,<br/>POST /auth/v1/logout?scope=local
+```
+
+### Data model
+
+The paper-trading core, users and Strategy Lab tables (from `server/db/schema.ts`; constraints that live only in SQL come from the numbered migrations in `server/db/migrations/`):
+
+```mermaid
+erDiagram
+    users ||--o| paper_accounts : "owns (PK = user_id)"
+    users ||--o{ paper_orders : places
+    users ||--o{ paper_positions : holds
+    users ||--o{ paper_fills : receives
+    users ||--o{ paper_ledger_entries : "cash moves"
+    users ||--o{ paper_outbox_events : notifies
+    users ||--o{ paper_portfolio_snapshots : "daily equity"
+    paper_orders ||--o{ paper_orders : "bracket parent"
+    paper_orders ||--o{ paper_fills : "filled by"
+    paper_fills ||--o{ paper_ledger_entries : "P&L + fee rows"
+    users ||--o{ strategy_definitions : writes
+    strategy_definitions ||--o{ strategy_versions : "immutable versions"
+    strategy_versions ||--o{ strategy_backtest_jobs : "runs"
+    strategy_backtest_jobs ||--o{ strategy_backtest_trades : produces
+    strategy_backtest_jobs ||--o{ strategy_equity_points : produces
+    strategy_definitions ||--o{ strategy_parameter_sweeps : optimises
+    strategy_parameter_sweeps ||--o{ strategy_sweep_results : "one per combination"
+    strategy_definitions ||--o{ strategy_walk_forward_runs : validates
+    strategy_walk_forward_runs ||--o{ strategy_walk_forward_windows : "T/V/test windows"
+
+    users {
+        uuid id PK
+        text email UK
+        text display_name
+    }
+    paper_accounts {
+        uuid user_id PK
+        numeric cash_balance
+        numeric initial_cash
+        numeric realized_pnl
+        numeric allocated_margin
+        numeric maintenance_margin
+        int leverage_factor
+        enum status "ACTIVE | LIQUIDATION_PENDING | LIQUIDATED"
+        int generation "reset = generation + 1"
+        bigint version
+    }
+    paper_orders {
+        uuid id PK
+        uuid user_id FK
+        uuid parent_order_id FK
+        text symbol
+        enum type "MARKET | LIMIT | STOP_LOSS_LIMIT | STOP_LOSS_MARKET"
+        enum status
+        int qty
+        int filled_qty
+        numeric limit_price
+        numeric stop_price
+        text idempotency_key "unique per user + generation"
+        text last_quote_fingerprint
+        int generation
+    }
+    paper_positions {
+        uuid id PK
+        uuid user_id FK
+        text symbol
+        text exchange
+        text side "LONG | SHORT"
+        int total_shares
+        numeric average_entry_price
+        int generation
+    }
+    paper_fills {
+        uuid id PK
+        uuid order_id FK
+        numeric fill_price
+        numeric fees
+        numeric realized_pnl
+        text quote_source
+        text quote_quality
+        text quote_fingerprint "unique per order"
+        int execution_sequence "unique per order"
+    }
+    paper_ledger_entries {
+        uuid id PK
+        uuid fill_id FK
+        text entry_type "INITIAL_CASH | TRADE_REALIZED_PNL | EXECUTION_FEE"
+        numeric amount
+        numeric balance_after
+        int generation
+    }
+    paper_outbox_events {
+        uuid id PK
+        text event_type
+        text status "PENDING | PUBLISHED"
+        int attempt_count
+    }
+    paper_portfolio_snapshots {
+        uuid user_id FK
+        int generation
+        date snapshot_date
+        boolean is_final
+    }
+    strategy_definitions {
+        uuid id PK
+        uuid user_id FK
+        jsonb current_draft
+    }
+    strategy_versions {
+        uuid id PK
+        int version_number "unique per strategy"
+        text definition_hash "unique per strategy"
+        text engine_version
+    }
+    strategy_backtest_jobs {
+        uuid id PK
+        text status "QUEUED | RUNNING | COMPLETED | FAILED | CANCELLED"
+        jsonb reproducibility_metadata
+        jsonb warnings
+    }
+```
+
+Fills and ledger rows are **append-only**: triggers raise on `UPDATE` or `DELETE` (migration `0012`). Cash only changes through the ledger, so for every account generation `cash = Σ ledger amounts`. Market and research data live in `companies`, `candles` (primary key `(symbol, timeframe, ts)`), `quote_snapshots`, `fundamentals`, `corporate_actions`, `option_*` snapshot tables, `ingestion_runs` and `dead_letter_queue`; the full table list is in [docs/ARCHITECTURE.md §4](docs/ARCHITECTURE.md#4-data-model).
 
 ---
 
-## 2. Quantitative Research Engine
+## 🧰 Tech stack
 
-MAET includes a research and simulation toolkit aimed at the usual pitfalls of naive backtesting (look-ahead bias, overfitting, survivorship bias and zero-cost assumptions). Not all of it is wired into production backtests yet; the status of each part is stated below.
-
-> **Wiring status.** Production backtests run `server/domain/strategy/runner-v3.ts`: the synchronous `backtestV2` tRPC router and the queued backtest, sweep and walk-forward jobs in `server/workers/`.
->
-> - **Look-ahead:** with the default `NEXT_BAR_OPEN` policy, rules are evaluated on bar *i−1* and filled at bar *i*'s open. `server/domain/strategy/truncated-history.test.ts` checks that a run which never saw bars after time *T* agrees with the full-history run on every trade and equity point before *T*; `metamorphic-invariants.test.ts` repeats that on seeded random paths and also replaces every bar after *T* with unrelated data. `fill-bar-look-ahead.test.ts` checks that changing the fill bar's high/low/close/volume does not change anything decided at its open. Indicators are trailing and `null` during warm-up. Corporate actions and point-in-time fundamentals are not applied (B, C), so results use the candles as stored.
-> - **Risk gates:** `maximumDrawdownPercent` flattens at the close and stops trading; `maximumDailyLossPercent` flattens at the close and blocks entries until the next IST day; equity at or below zero always stops trading. Validation rejects settings the engine does not implement (`LONG_SHORT`, ATR stops, pyramiding). Details in [docs/RESEARCH_ENGINE.md](docs/RESEARCH_ENGINE.md) §1–2.
-> - **Costs:** fees follow the strategy's `feeModel`. `backtestV2` presets use a flat 10 bps per leg (`FIXED_BPS`, `feeBps` default 10; no fee when 0). Strategy Lab definitions can select `VOLUME_AWARE`, the statutory Indian schedule in `shared/domain/costs`. Slippage is a per-leg bps debit (default 5 bps).
-> - **Modules:** walk-forward analysis (E) runs in production through `server/workers/walk-forward-worker.ts`, and `strategyOptimisation.getSweep` returns the robustness analysis (F) of a finished sweep. The execution model (A), point-in-time fundamentals (C) and shared-capital portfolio engine (D) are **research modules covered by tests** (for example `server/domain/strategy/p2-research-invariants.test.ts`); production backtests do not call them.
-> - **Job execution:** queued backtests, sweeps and walk-forward runs execute inside the API process (`server/plugins/strategy-jobs.ts`): one job at a time, handing control back to the API between backtests, with a per-job time budget (`STRATEGY_JOB_TIME_BUDGET_MS`, default 15 min). Set `STRATEGY_JOBS_IN_PROCESS=false` to run them in a separate `bun run worker:strategy-jobs` process instead. On Render's free plan the service sleeps when idle, so queued jobs wait until it wakes.
-
-### A. Execution Model: Spread, Impact and Participation (`server/domain/strategy/execution-model.ts`, research module)
-- **Status**: Exists as a research module used only by the portfolio engine (D). Production backtests do not use it: they charge slippage as a flat bps debit and model neither spread nor market impact.
-- **Square-Root Market Impact**: Price impact scales nonlinearly with market participation:
-  $$\text{impactBps} = \text{impactCoeff} \times \sqrt{\frac{\text{OrderVolume}}{\text{BarVolume}}} \times \sigma_{\text{vol}}$$
-- **Bid-Ask Spread Models**: Configurable spread dynamics: `NONE`, `FIXED_BPS`, `VOLATILITY_BASED`, and `LIQUIDITY_BASED`.
-- **Directional Price Shift**: BUY orders shift execution price upward; SELL orders shift price downward, appropriately penalising aggressive fills.
-- **Participation Rate Capping**: Fills at most ⌊bar volume × rate⌋ whole shares; when that is 0, or the volume is missing or not positive, the order is not filled and the fill records why.
-- **Full Drag Accounting**: Explicitly accounts for brokerage, exchange turnover fees, STT, GST, SEBI charges, stamp duty, spread, and market impact.
-
-### B. Corporate Actions & Price Adjustments (`server/domain/data/corporate-actions.ts`)
-- **Three Data Series**: Generates `RAW`, `SPLIT_ADJUSTED`, and `TOTAL_RETURN_ADJUSTED` price series.
-- **Backward-Adjusted OHLCV**: Split factors backward-applied to historical candles strictly prior to ex-date.
-- **Dividend Adjustment**: In the total-return series each dividend scales earlier prices by $k = 1 - \frac{D}{P_{\text{close}}}$, using the raw close before the ex-date.
-- **Invariant**: When a 2:1 split is supplied, it does not produce an artificial 50% drawdown (`p2-research-invariants.test.ts`).
-- **Status**: The adjustment code exists and `runner-v3` accepts corporate actions, but no caller passes any and no corporate-action data is ingested, so production backtests use stored candles. `server/data/sources/yahoo.ts` stores Yahoo's quote OHLC arrays (not `adjclose`); the code does not establish how Yahoo adjusts them.
-
-### C. Point-in-Time Fundamentals & Survivorship Bias Prevention (`server/domain/fundamentals/point-in-time.ts`)
-- **Availability Boundary**: A statement is visible only once it is available:
-  $$\text{availableFrom} \le T_{\text{simulation}}$$
-  A row with no known `availableFrom` (null, missing or unparseable) is never visible.
-- **Full Restatement Tracking**: Backtests evaluated before an accounting restatement see Revision 1; evaluations after see Revision 2.
-- **Universe Membership**: Point-in-time index constituent queries (`getActiveUniverseConstituents()`) intended to keep delisted or excluded companies in their historical windows. Nothing populates `universe_membership` yet, so this guards against nothing in practice.
-- **Status**: Not yet used by any backtest. Backtests run on today's symbol lists, so **results are not survivorship-free**. No ingested source supplies filing or announcement dates (`fundamentals.filing_date`/`available_from` are always null), so point-in-time fundamentals cannot be backed by real availability dates until such a source is added. The `/data-quality` page reports both gaps.
-
-### D. Multi-Symbol Shared Capital Portfolio Engine (`server/domain/strategy/portfolio-engine.ts`, research module)
-- **Synchronized Timeline**: Bar-by-bar multi-asset evaluation across instrument universes.
-- **Shared Capital Pool**: Instruments compete for shared cash—preventing capital double-spending.
-- **Deterministic Priority Ranking**: `MOMENTUM` (10-bar return), `RELATIVE_VOLUME` (currently raw signal-bar volume), `SCORECARD_SCORE` (currently volume × momentum) or `SYMBOL_ASCENDING`, all computed from the signal bar.
-- **Risk Limits**: Max open positions, max position %, gross exposure caps, sector exposure limits and minimum cash reserve, all checked on the portfolio as it would be after the order: an order that would breach one is resized down to fit, or rejected if nothing meaningful fits. Under `NEXT_BAR_OPEN`, entries at bar *i*'s open are sized from held positions marked at that open, never from bar *i*'s close or intrabar exits.
-- **Reproducibility Hash**: SHA-256 of the canonical configuration and every input candle.
-- **Performance & Attribution Metrics**: CAGR, Sharpe, Sortino, Max Drawdown, Calmar, win rate, profit factor, cost drag, raw turnover (traded notional in INR), average gross exposure, and P&L attribution by symbol, sector, month and exit reason. It does not compute beta, alpha or tracking error. Sharpe is the mean excess periodic return divided by its standard deviation, times $\sqrt{\text{periods per year}}$ (risk-free rate configurable, default 0); Sortino uses downside deviation over all $N$ periods.
-- **Status**: No endpoint or worker calls it; it runs only in tests. `rebalanceSchedule` is accepted but not implemented.
-
-### E. Walk-Forward Analysis & Optimization (`server/domain/strategy/walk-forward.ts`)
-- **Three-Phase Windowing**: Each window is training (in sample) → validation (out-of-sample holdout) → test (out of sample), with exact calendar-day spans: `trainingWindowDays`, then `validationWindowDays` for both validation and test. Windows step by the test span, so test segments tile the range and the last ends at the range end. Parameters are chosen by the best training Sharpe (a retrospective best-of-N pick); validation only rejects a window whose Sharpe is below −1.
-- **Cash-or-Trade**: Accepted windows trade their test segment; rejected windows (or windows that could not select or test parameters) hold cash. Cash segments stay in the stitched OOS curve as flat equity and count as zero in every OOS average.
-- **Leakage Isolation**: Each phase's candles are sliced to end at the phase boundary, so test candles never enter training/validation indicator caches; `assertNoDataLeakage` throws on overlapping timestamps.
-- **Walk-Forward Efficiency (WFE)**: Mean OOS annualised return over all windows divided by mean in-sample annualised return over windows that selected parameters; `null` with a reason when the in-sample mean is $\le 0$. Performance retention is the same ratio of Sharpe ratios. Return, CAGR, Sharpe and max drawdown are also computed on the stitched OOS curve.
-- **Benchmark**: Buy-and-hold of the same symbol over the same OOS dates, with the strategy's own fee, slippage and fill settings.
-- **Labels**: Each run records its methodology (spans, in-sample / holdout / out-of-sample roles, trials per window, cash policy), returned by `strategyOptimisation.getWalkForward` and shown in the results view.
-- **Status**: Used in production by `server/workers/walk-forward-worker.ts`, run by the in-process job runner (see wiring status above). Details: [docs/RESEARCH_ENGINE.md §5](docs/RESEARCH_ENGINE.md#5-walk-forward-analysis).
-
-### F. Parameter Robustness & Overfit Detection (`server/domain/strategy/robustness.ts`)
-- **2D Parameter Sensitivity Heatmap**: Identifies parameter plateaus vs overfit fragile spikes.
-- **Neighbor Stability Scoring**: Penalises isolated parameter spikes where adjacent settings collapse.
-- **Safeguard Flags**: `OVERFIT_RISK`, `PARAMETER_INSTABILITY`, `LOW_SAMPLE_SIZE` and `HIGH_COST_DRAG`.
-- **Probability of Backtest Overfitting**: CSCV (Bailey, Borwein, López de Prado and Zhu, 2015) over each combination's per-bar returns cut into up to 16 blocks, reported with the number of trials and labelled as a retrospective in-sample selection.
-- **Status**: `strategyOptimisation.getSweep` returns this analysis, including `selection.pbo` and `selection.trials`, for a finished parameter sweep (the sweep results page shows the heatmap, PBO with its trial count, and the reason when PBO cannot be computed). Sweeps store each combination's cost drag, so `HIGH_COST_DRAG` can fire.
+| Layer | Technology | Used for |
+|---|---|---|
+| Language | TypeScript 5.8 (strict) | Everything: frontend, backend, shared domain logic, tests |
+| Runtime and tooling | Bun 1.3.14 (install, scripts, unit/integration tests) · Node 22 (production backend) | One lockfile for three workspaces; CI boots the built backend on Node 22 |
+| Frontend | React 19, TanStack Start + Router (file routes, SSR), TanStack Query, Vite 8, Tailwind CSS 4, Radix UI, Zustand, lucide icons | Pages, data fetching and caching, styling |
+| Charts and maps | TradingView Lightweight Charts, Recharts, MapLibre GL | Candlesticks on an IST axis, analytics charts, World Monitor map (all lazy-loaded) |
+| Backend | Nitro (`nitropack`) on h3, tRPC 11, Zod, pino | File-based REST and SSE routes, typed procedures, validation, redacted logging |
+| Data | PostgreSQL (Supabase) via Drizzle ORM + `postgres-js` | Durable state, 30 numbered SQL migrations, RLS |
+| Cache and messaging | Redis (Upstash) via `ioredis` | Yahoo candle cache, daily-processor lock, optional shared rate-limit buckets, paper pub/sub |
+| Auth | Supabase Auth (GoTrue REST) + `jose` JWKS verification | Email/password sign-in, password reset, JWT verification on the server |
+| Market data | Angel One SmartAPI (REST + WebSocket), Yahoo Finance, NSE | Live NSE quotes, delayed fallback and history, company master |
+| Analytics (optional) | Google BigQuery | Sink of the ingestion engine; Postgres writes never depend on it |
+| Testing | `bun test`, PostgreSQL 16 service containers, Playwright | Unit, integration, concurrency, migration-upgrade and end-to-end suites |
+| Hosting | Vercel (frontend), Render (backend), Supabase, Upstash | Free tiers, wired through Vercel Marketplace resources |
 
 ---
 
-## 3. Screener, Data Ingestion & Technical Engine
-
-### Calculation Engine
-- Registry of 70 calculators: 24 technical indicators, 23 fundamental metrics, 14 scanners and 9 portfolio metrics (`server/domain/calculations/calculators/`).
-- Canonical indicator implementations live in `shared/indicators/canonical.ts`; `tests/canonical-indicators.test.ts` checks them against the strategy engine's indicator cache. Bars inside an indicator's warm-up window have `null` values, not `0`.
-
-### Charts
-- Candlestick, line and area charts on TradingView Lightweight Charts with volume, moving averages, RSI, backtest trade markers and paper position lines.
-- Times on the chart axis and crosshair are shown in IST (`Asia/Kolkata`), so NSE bars read 09:15–15:30; daily and weekly bars show dates only (`src/components/trading/chart-time.ts`). Bar timestamps stay in UTC, and trade markers are placed on the bar that contains the fill (`snapTradeMarkersToBars`).
-- Dividend and split markers on the stock page chart and the full chart (toolbar toggle "Dividends & splits"; hover a marker for the amount or ratio, ex-date and source), plus a table of the last 10 corporate actions on the stock page. Events come from Yahoo Finance via `GET /api/market/corporate-actions`, cached server-side for 24 h and served stale (and labelled so) when Yahoo fails. Yahoo reports NSE bonus issues as splits, so they are labelled "Split/bonus".
-
-### Storage
-- **Supabase PostgreSQL**: Operational persistence for companies, historical OHLCV candles, technical snapshots, paper trading accounts, orders, fills, ledger, and alert rules.
-- **Google BigQuery (optional)**: Analytics sink of the ingestion engine; the dataset comes from `BIGQUERY_DATASET` (no default). When it is unset or fails, the Postgres write still happens.
-- **Redis**: Yahoo candle cache, optional shared rate-limit buckets (`RATE_LIMIT_STORE=redis`), the daily-processor lock and paper-notification pub/sub. Quotes are cached in process memory, not in Redis.
-
-### Paper Trading & Margin Safety
-- Users place `MARKET`, `LIMIT` and `STOP_LOSS_LIMIT` orders. `MARKET` and `LIMIT` entries can carry stop-loss and take-profit prices, which become a take-profit `LIMIT` and a `STOP_LOSS_MARKET` exit (OCO) on the first fill.
-- Paper MARKET orders only fill while the NSE session is OPEN, against quotes no older than `PAPER_EXECUTION_MAX_QUOTE_AGE_MS` (delayed quotes are rejected unless `PAPER_EXECUTION_ALLOW_DELAYED=true`). The starting balance is `PAPER_INITIAL_CASH_INR`.
-- Fills lock the account row and run in SERIALIZABLE transactions with retry. Unique constraints on fills block double fills, idempotency keys de-duplicate retried requests, and a fill that would exceed margin (5× leverage) is refused. Short selling is allowed; margin calls liquidate positions when equity falls below maintenance margin.
-- Server-Sent Events for paper updates: fill, order and account events go to a transactional outbox; `server/workers/paper-outbox-publisher.ts` claims, publishes to Redis and marks each batch in one transaction (at-least-once), and one shared Redis subscriber per process (`server/modules/paper-trading/stream-hub.ts`) fans events out to `/api/paper/stream`. Event names are a shared contract (`shared/domain/paper-trading/stream-events.ts`). When Redis is unavailable the stream answers 503, events stay `PENDING`, and the UI polls (every 3 s while orders are working, else 10 s).
-- The live feed subscribes NSE symbols with an open market stream, an active alert, a working paper order or an open paper position (`server/modules/paper-trading/interest-subscriptions.ts`; refreshed on boot, every 60 s and after order/fill events, capped at 150 symbols with working orders first). BSE symbols get no live ticks, so BSE resting orders do not fill.
-
-### Broker Tradebook Import (`/import`)
-- Reads a Zerodha Console tradebook, a Groww order history or any CSV with mapped columns entirely in the browser; the file is never uploaded. A clearly badged sample tradebook is built in.
-- Every row is accepted, rejected with a reason (bad date, zero quantity, unknown side, F&O segment, non-executed Groww order, sell without prior buy) or marked a duplicate trade id.
-- Results reuse the portfolio page's engines (`shared/domain/investing/`): FIFO holdings with average cost and LTCG-eligible dates, realised round trips classified Intraday/STCG/LTCG with the same per-FY tax estimate, and XIRR once every holding has a price (typed, or filled from MAET quotes, which sends only the symbol list). Each tab exports CSV. Details: [docs/PAPER_TRADING_ENGINE.md §13](docs/PAPER_TRADING_ENGINE.md#13-broker-tradebook-import).
-
-### Options Payoff Lab (`/payoff`)
-- Multi-leg builder for index and stock options: buy/sell CE, PE or futures legs with strike, lots and premium; templates (straddle, strangle, spreads, iron condor, iron butterfly, covered call, protective put) place strikes around the ATM strike and leave premiums blank. Prices are the user's inputs, not live quotes.
-- Expiry payoff and today's Black-Scholes value on one chart, with breakevens, spot and hover read-out; a summary of max profit/loss (including "Unlimited"), exact breakevens, net credit/debit, risk : reward and position Greeks; a spot-move × day scenario grid with an IV shift.
-- Max profit/loss and breakevens are solved analytically from the strikes (`shared/domain/options/payoff.ts`), not read off a sampled curve. Index lot defaults follow NSE circular NSE/FAOP/70616 (NIFTY 65, BANKNIFTY 30, FINNIFTY 60) and stay editable.
-- State lives in the URL (shareable) and the last session in localStorage; nothing is stored server-side. On an options chain, "Open in Payoff Lab" and each LTP open the lab pre-filled. See [docs/RESEARCH_ENGINE.md §10](docs/RESEARCH_ENGINE.md#10-options-payoff-lab).
-
-### Returns & Capital-Gains Tax (`/portfolio`)
-- **XIRR** of the paper account's current generation: starting cash on the generation start date (outflow) and current equity today (inflow). `shared/domain/investing/xirr.ts` uses Newton's method with a bracketed bisection fallback and returns `null` when there is no root, rather than a wrong number.
-- **Capital-gains estimate** per Indian financial year from realised fills, FIFO per symbol and per account generation (`shared/domain/investing/capital-gains.ts`):
-  - Equity delivery held ≤ 12 months is STCG (s.111A); longer is LTCG (s.112A).
-  - Rates change on 23 Jul 2024: STCG 15% → 20%, LTCG 10% → 12.5%. The ₹1.25 lakh LTCG exemption covers all of FY 2024–25 (₹1 lakh before).
-  - Losses are set off as the Act allows (LTCL only against LTCG; STCL against STCG, then LTCG); 4% cess is added.
-  - Same-day round trips are reported separately as intraday income taxed at the user's slab rate. Surcharge and slabs are not computed, and the page says so. It is an estimate for a paper account, not tax advice.
-
-### World Monitor (`/world`)
-- USGS M4.5+ earthquakes (24 h) and NASA EONET open events (7 days) on a MapLibre GL map (OpenFreeMap dark style, attribution kept); clicking a feed row moves the map to the event.
-- GDELT headlines for market-relevant topics (sanctions, oil supply, shipping routes, rate decisions, export bans, conflict) appear in the feed only, since they have no coordinates.
-- Exposure hints: a data-driven rule set (`shared/world/exposure-rules.ts`) maps an event's region, category or headline keywords to Indian sectors and NSE symbols, and the table shows the exact rule that matched. A test checks every symbol exists. Labelled "Rule-based exposure hints, not predictions."
-- Macro snapshot: World Bank GDP growth and CPI for India, US, China, Euro area, Japan and UK, with the year of each value.
-- Backend (`server/modules/world/`, routes `/api/world/events`, `/news`, `/macro`): per-source TTL caches (USGS 1 min, EONET 5 min, GDELT 15 min per topic, World Bank 24 h) that keep serving the last good payload, marked stale, when a source fails; 8 s timeouts; GDELT requests are queued at least 5 s apart. Render's network cannot reach NASA EONET or GDELT, so when the server reports one of them stale with no data the page fetches it from the browser with the same normaliser (`shared/world/normalize.ts`) and labels it "fetched by your browser".
-- The global indices strip is TradingView's ticker-tape widget with its attribution. It is display-only; MAET never reads those numbers.
-
----
-
-## 4. Repository Structure
-
-MAET is organized as a clean, type-safe Bun workspace monorepo:
+## 🗂️ Repository structure
 
 ```text
 MAET/
 ├── .github/workflows/
-│   ├── ci.yml                    # Typecheck, lint, test wiring check, unit/integration/concurrency/advanced suites, builds
-│   ├── deploy-render.yml         # Waits for /api/ready on the pushed commit, then runs the backend smoke test
-│   └── verify-vercel.yml         # Waits until maet-pi.vercel.app serves the pushed commit (x-maet-build)
-├── server/                       # Backend (Nitro / H3 / tRPC), deployed to Render
-│   ├── api/                      # File-based REST/SSE routes (/api/*), health.get.ts, tRPC entry, auth (trpc/auth.ts) & routers
-│   ├── data/                     # Clients & adapters: Drizzle/Postgres, Redis, BigQuery, Angel One, Yahoo, NSE
+│   ├── ci.yml                    # typecheck, lint, test wiring, unit/integration/concurrency/advanced, Playwright, builds
+│   ├── deploy-render.yml         # waits for /api/ready on the pushed commit, then smoke-tests the backend
+│   └── verify-vercel.yml         # waits until maet-pi.vercel.app serves the pushed commit (x-maet-build)
+├── docs/
+│   ├── ARCHITECTURE.md           # system context, request flows, data model, security, failure behaviour
+│   ├── PAPER_TRADING_ENGINE.md   # order lifecycle, fill writer, margin, ledger, charges, idempotency
+│   ├── RESEARCH_ENGINE.md        # runner-v3, costs, walk-forward, metrics, corporate actions, payoff lab
+│   └── DEPLOYMENT.md             # targets, health contract, release gates, restore runbook
+├── server/                       # Backend (Nitro / h3 / tRPC), deployed to Render
+│   ├── api/                      # /api/* file routes: market, paper, world, health, ready, tRPC entry + routers
+│   ├── data/                     # Drizzle client, Redis, BigQuery, Angel One, Yahoo and NSE adapters
 │   ├── db/
-│   │   ├── migrations/           # Numbered SQL migrations (0001–0030) + upgrade tests
-│   │   ├── seeds/                # Reference data loads (market_baseline_metrics.sql)
+│   │   ├── migrations/           # 0001–0030 SQL migrations + upgrade integration tests
+│   │   ├── seeds/                # reference data (market_baseline_metrics.sql)
 │   │   └── schema.ts             # Drizzle table definitions
-│   ├── domain/                   # Business logic: analysis, backtest, calculations, company, data
-│   │                             # (corporate actions), fundamentals, market, portfolio, screener,
-│   │                             # strategy (runner-v3, execution model, portfolio engine, walk-forward), technical
-│   ├── infra/                    # Event bus, encryption, health, logger, client IP, DB diagnostics, graceful shutdown
-│   ├── middleware/               # CORS (FRONTEND_ORIGIN), token-bucket rate limiting, request body size limit
-│   ├── modules/                  # Feature services (alerts, paper-trading incl. returns & tax report, screener-dsl, strategy jobs, world, ...)
-│   ├── plugins/                  # Nitro plugins: orchestrator, in-process strategy job runner
-│   ├── routes/health/            # Admin-only /health/detailed report
-│   ├── scripts/                  # Migrations, seeds, DB checks, backfills, test wiring check
-│   ├── workers/                  # In-process market workers (Angel One feed, order matcher, alerts, daily processor), Strategy Lab jobs (run by the in-process job runner), ingestion engine
-│   ├── config.ts                 # Environment validation
-│   ├── orchestrator.ts           # Worker/market-data orchestration
-│   └── nitro.config.ts           # Nitro build configuration
-├── shared/                       # Contracts shared by frontend and backend
-│   ├── domain/                   # Domain logic shared by both sides (paper trading, Indian equity charges, investing: XIRR, FIFO tax, tradebook import; options pricing and payoff)
-│   ├── indicators/               # Canonical indicator implementations
-│   ├── research/                 # Research schemas and contracts
-│   ├── screener/                 # Screener AST and filter registry
-│   ├── strategy/                 # Strategy AST, operators, schemas, engine versions
-│   ├── symbols/                  # Symbol lists (nifty50.json)
-│   ├── types/                    # Shared TypeScript domain types
-│   └── world/                    # World Monitor contracts, normalisers and exposure rules
+│   ├── domain/                   # market clock/quotes, strategy (runner-v3, walk-forward, robustness), backtest metrics, screener, calculators
+│   ├── infra/                    # event bus, logger, health, encryption, client IP, graceful shutdown
+│   ├── middleware/               # CORS allowlist, token-bucket rate limiting, 256 KiB body cap
+│   ├── modules/                  # feature services: paper-trading, strategy-jobs, research-reports, world, data-quality, demo, …
+│   ├── plugins/                  # orchestrator, strategy job runner, paper portfolio snapshots
+│   ├── routes/health/            # admin-only /health/detailed
+│   ├── scripts/                  # migrations, demo seed, DB checks, test-wiring check, job worker
+│   ├── workers/                  # Angel One feed, order matcher, alerts, daily processor, job functions, ingestion engine
+│   ├── config.ts                 # environment validation
+│   └── orchestrator.ts           # starts/stops workers, manages market subscriptions
+├── shared/                       # Pure code used by both sides
+│   ├── domain/                   # paper-trading execution & margin, Indian equity charges, XIRR & capital gains, import, options
+│   ├── indicators/               # canonical indicator implementations
+│   ├── strategy/ · screener/ · research/   # AST, schemas and contracts
+│   ├── symbols/                  # NIFTY 50 catalogue, NSE holidays
+│   ├── types/                    # Zod market/order contracts and the execution-quote policy
+│   └── world/                    # World Monitor contracts, normalisers, exposure rules
 ├── src/                          # Frontend (React 19 / TanStack Start / Vite), deployed to Vercel
-│   ├── components/               # UI: chart, charting, market, options, strategy, trading, workspace, ui, ...
-│   ├── hooks/                    # React hooks for market feeds, auth and state
-│   ├── lib/                      # REST/tRPC clients, auth token, SSE client, utilities
-│   ├── routes/                   # File-based routes (screener, terminal, portfolio, import, payoff, world, strategies, ...)
-│   └── store/                    # Client-side state
+│   ├── components/               # chart, trading, strategy, payoff, world, data-quality, import, ui, …
+│   ├── hooks/                    # React Query adapters for quotes, candles, streams, paper account
+│   ├── lib/                      # tRPC client, market API, auth session/token, SSE client, formatters
+│   ├── routes/                   # file routes (_app.*.tsx pages, api.market.* fallbacks, login)
+│   └── store/                    # browser-only state
 ├── tests/
-│   ├── canonical-indicators.test.ts  # Canonical indicator test suite
-│   └── e2e/                      # Playwright critical-flow specs against a mocked backend (CI job `e2e`)
-├── scripts/setup-render.sh       # Render setup helper
-├── scripts/smoke-deploy.ts       # Read-only post-deploy smoke test (revision, readiness, CORS, auth boundary)
+│   ├── canonical-indicators.test.ts
+│   └── e2e/                      # Playwright specs + fixture backend (support/mock-api.ts)
+├── scripts/                      # smoke-deploy.ts, load-test.ts, bundle budget check
+├── package.json                  # workspaces and every project script
 ├── playwright.config.ts
-├── bun.lock
-├── package.json                  # Workspace configuration and scripts
-└── render.yaml                   # Render blueprint for the backend
+├── render.yaml                   # Render blueprint for the backend
+└── vercel.json                   # Vercel build for the frontend
 ```
+
+<details>
+<summary><b>How to read file names</b></summary>
+
+| Pattern | Meaning |
+|---|---|
+| `*.get.ts`, `*.post.ts`, `*.delete.ts` | Nitro file route for that HTTP method |
+| `[trpc].ts` | the catch-all tRPC entry |
+| `_app.*.tsx` | a page inside the application shell; `$symbol` is a URL parameter |
+| `api.market.*.ts` (in `src/routes/`) | same-origin market fallback routes on Vercel |
+| `-*.test.ts` (in `src/routes/`) | route tests; the `-` prefix keeps them out of the route tree |
+| `*.test.ts` | unit test (`bun test`) |
+| `*.integration.test.ts`, `*.postgres.integration.test.ts` | needs a disposable PostgreSQL (`TEST_DATABASE_URL`) |
+| `*.spec.ts` (in `tests/e2e/`) | Playwright end-to-end spec |
+| `routeTree.gen.ts` | generated by the TanStack router plugin; never edit by hand |
+
+</details>
 
 ---
 
-## 5. Getting Started
+## 🚀 Getting started
 
 ### Prerequisites
-- [Bun](https://bun.sh/) $\ge$ 1.3.14 (primary runtime and package manager)
-- Node.js $\ge$ 22 (production runtime on Render; CI boots the built backend on Node 22)
-- PostgreSQL $\ge$ 16 (local or Supabase cloud instance)
-- Redis (Upstash or local; `UPSTASH_REDIS_URL` is required outside tests)
-- Optional: Google Cloud BigQuery service account
 
-### 1. Installation
-Clone the repository and install dependencies using Bun:
+| Tool | Version | Why |
+|---|---|---|
+| [Bun](https://bun.sh/) | ≥ 1.3.14 | package manager, script runner, test runner |
+| Node.js | ≥ 22 | production runtime of the backend bundle |
+| PostgreSQL | 16 (local Docker or Supabase) | durable state; tests need a disposable database |
+| Redis | 7 (local Docker or Upstash) | required by the server outside tests |
+| Docker | optional | the quickest way to get Postgres and Redis locally |
+
+### 1. Install
 
 ```bash
 git clone https://github.com/tanmay-alpha/MAET.git
@@ -292,206 +666,391 @@ cd MAET
 bun install --frozen-lockfile
 ```
 
-### 2. Environment Configuration
-Copy `.env.example` to `.env` in the root directory and configure necessary credentials:
+### 2. Configure the environment
 
 ```bash
 cp .env.example .env
 ```
 
-Key environment variables:
-```env
-# Server Runtime
-NODE_ENV=development
-PORT=3000
+Vite reads `.env` from the repository root (`src/vite.config.ts` sets `root: ".."`). Bun and Nitro load `.env` from the directory they run in, so for `bun run --cwd server dev` also copy it to `server/.env` (or export the variables in your shell).
 
-# Supabase / PostgreSQL Database
-SUPABASE_URL=https://your-project.supabase.co
-SUPABASE_ANON_KEY=your-anon-key
-SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
-SUPABASE_DB_URL=postgresql://postgres.[ref]:[password]@aws-0-[region].pooler.supabase.com:6543/postgres?sslmode=require
+> [!WARNING]
+> Outside tests, `server/config.ts` refuses to start unless `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `UPSTASH_REDIS_URL`, `ANGELONE_MASTER_KEY` (≥ 32 characters) and the four `ANGELONE_*` credentials are set. If the Angel One login fails, quotes fall back to delayed Yahoo data. Never commit real values: `.env` and `.env.*.local` are git-ignored.
 
-# Redis (Upstash or local; required outside tests)
-UPSTASH_REDIS_URL=redis://default:[password]@[endpoint]:6379
+<details open>
+<summary><b>Environment variables (<code>.env.example</code>)</b></summary>
 
-# Market Data Providers. server/config.ts requires these (and ANGELONE_MASTER_KEY,
-# at least 32 chars, used to encrypt broker credentials) whenever NODE_ENV is not
-# "test". If the Angel One login fails, quotes fall back to delayed Yahoo data.
-ANGELONE_MASTER_KEY=at-least-32-characters-long-secret
-ANGELONE_API_KEY=your-smartapi-key
-ANGELONE_CLIENT_ID=your-client-id
-ANGELONE_PIN=your-pin
-ANGELONE_TOTP_SECRET=your-totp-secret
+**Server: required outside tests**
 
-# Google BigQuery Analytics (Optional). When unset, warehouse writes fail and
-# are logged; Postgres persistence is unaffected. There is no default dataset.
-BIGQUERY_PROJECT=your-gcp-project
-BIGQUERY_DATASET=your_dataset
-GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json
+| Variable | Description |
+|---|---|
+| `SUPABASE_URL` | Supabase project URL; also the JWT issuer and JWKS host |
+| `SUPABASE_ANON_KEY` | Supabase anon key |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase service-role key (server only) |
+| `SUPABASE_DB_URL` | Postgres URL. Use the Supavisor **transaction** pooler (port 6543, `sslmode=require`). Falls back to `DATABASE_URL`, then `POSTGRES_URL` |
+| `UPSTASH_REDIS_URL` | Redis protocol URL (`rediss://…` for Upstash, `redis://127.0.0.1:6379` locally) |
+| `ANGELONE_MASTER_KEY` | Encryption key for stored broker credentials, at least 32 characters |
+| `ANGELONE_API_KEY`, `ANGELONE_CLIENT_ID`, `ANGELONE_PIN`, `ANGELONE_TOTP_SECRET` | Angel One SmartAPI credentials for the live NSE feed |
 
-# Paper trading execution
-PAPER_EXECUTION_MAX_QUOTE_AGE_MS=15000
-PAPER_EXECUTION_ALLOW_DELAYED=false
-PAPER_INITIAL_CASH_INR=1000000
+**Server: optional**
 
-# API rate limiting (token buckets per client IP and per signed-in user)
-RATE_LIMIT_ENABLED=true
-# Bucket store: memory (default, per instance) or redis (shared across instances)
-RATE_LIMIT_STORE=memory
-RATE_LIMIT_IP_CAPACITY=300
-RATE_LIMIT_IP_REFILL_PER_SEC=5
-RATE_LIMIT_USER_CAPACITY=120
-RATE_LIMIT_USER_REFILL_PER_SEC=2
+| Variable | Default | Description |
+|---|---|---|
+| `ALERT_WEBHOOK_URL` | unset | Webhook for alert routing |
+| `NSE_HOLIDAYS_JSON` | unset | JSON array of extra ISO dates merged with the bundled NSE holiday calendar |
+| `BIGQUERY_PROJECT`, `BIGQUERY_DATASET`, `GOOGLE_APPLICATION_CREDENTIALS` | unset | Optional BigQuery sink of the ingestion engine; when unset, warehouse writes fail and are logged and Postgres is unaffected |
+| `PAPER_EXECUTION_MAX_QUOTE_AGE_MS` | `15000` | Oldest quote a paper fill may use |
+| `PAPER_EXECUTION_ALLOW_DELAYED` | `false` | Allow paper fills against delayed (Yahoo) quotes |
+| `PAPER_INITIAL_CASH_INR` | `1000000` | Starting cash of a paper account (₹10 lakh) |
+| `RATE_LIMIT_ENABLED` | `true` | Token-bucket rate limiting on `/api/*` |
+| `RATE_LIMIT_STORE` | `memory` | `memory` (per instance) or `redis` (shared, atomic Lua; falls back to memory) |
+| `RATE_LIMIT_IP_CAPACITY`, `RATE_LIMIT_IP_REFILL_PER_SEC` | `300`, `5` | Per-client-IP bucket |
+| `RATE_LIMIT_USER_CAPACITY`, `RATE_LIMIT_USER_REFILL_PER_SEC` | `120`, `2` | Per-signed-in-user bucket |
+| `MARKET_STREAM_MAX_PER_IP` | `20` | Live market streams one client address may hold |
+| `TRUSTED_PROXY_HOPS` | `0` | Proxies that each append one `X-Forwarded-For` entry; `cf-connecting-ip` / `true-client-ip` are used first either way |
+| `STRATEGY_JOBS_IN_PROCESS` | `true` (off in tests) | Run the strategy job queue inside the API process; set `false` when `bun run worker:strategy-jobs` runs it |
+| `STRATEGY_JOB_TIME_BUDGET_MS` | `900000` | A single job still running after this long is failed |
+| `MAET_DEMO_MODE` | `0` | `1` makes `capabilities.get` report `demoMode` |
+| `FRONTEND_ORIGIN` | local dev hosts + Vercel hosts | Comma-separated exact CORS origins (set in `render.yaml`) |
+| `NODE_ENV`, `PORT` | `development`, `3000` | Runtime mode and port |
 
-# Frontend (Vite, inlined into the browser bundle: public values only)
-VITE_API_URL=http://localhost:3000
-VITE_SUPABASE_URL=https://<project-ref>.supabase.co
-VITE_SUPABASE_ANON_KEY=<anon key, public by design>
-```
+**Frontend (Vite, inlined into the browser bundle: public values only)**
 
-Outside tests, `server/config.ts` refuses to start without `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `UPSTASH_REDIS_URL`, `ANGELONE_MASTER_KEY` and the four `ANGELONE_*` credentials; the server also needs a database URL (`SUPABASE_DB_URL` or `DATABASE_URL`). On Render, set the server variables in the dashboard (`render.yaml` lists them, including the optional BigQuery ones); on Vercel, set the `VITE_*` variables. A frontend built without `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` has no fallback project: sign-in pages and links say "Sign-in is not configured" and no request goes to Supabase.
+| Variable | Description |
+|---|---|
+| `VITE_API_URL` | Backend origin, e.g. `http://localhost:3000` |
+| `VITE_SUPABASE_URL` | Supabase project URL for sign-in |
+| `VITE_SUPABASE_ANON_KEY` | Supabase anon key (public by design). Without these two the sign-in pages say "Sign-in is not configured" |
+| `VITE_MAET_DEMO_MODE` | `1` builds the demo frontend with a permanent "synthetic data" banner |
 
-### 3. Running Locally
-Run the backend and frontend in two terminals:
+</details>
+
+### 3. Start local Postgres and Redis (optional, with Docker)
 
 ```bash
-# Backend: Nitro dev server (API, tRPC, SSE; port 3000 by default)
+docker run -d --name maet-pg -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=maet -p 127.0.0.1:5432:5432 postgres:16
+docker run -d --name maet-redis -p 127.0.0.1:6379:6379 redis:7
+```
+
+### 4. Apply migrations
+
+`server/scripts/apply-migrations.ts` never picks a database on its own: it migrates `MIGRATION_DATABASE_URL` (or `TEST_DATABASE_URL` only when `NODE_ENV=test`) and otherwise exits with an error. Each file and its `_applied_migrations` row commit in one transaction.
+
+```bash
+MIGRATION_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/maet bun run server/scripts/apply-migrations.ts
+```
+
+### 5. Run the app
+
+```bash
+# Terminal 1: backend (Nitro dev server: REST, tRPC, SSE, in-process workers) on :3000
 bun run --cwd server dev
 
-# Frontend: Vite dev server; set VITE_API_URL (e.g. http://localhost:3000) so it calls the backend
+# Terminal 2: frontend (Vite dev server); VITE_API_URL points it at the backend
 bun run --cwd src dev
 ```
 
-The root `bun run dev` only loads the standalone orchestrator module; it does not start the API or the website.
+> [!NOTE]
+> The root `bun run dev` only runs the standalone orchestrator module (`server/orchestrator.ts`); it does not start the API or the website.
 
-### 4. Database Migrations
-`server/scripts/apply-migrations.ts` never picks a database on its own. It migrates `MIGRATION_DATABASE_URL`, or `TEST_DATABASE_URL` only when `NODE_ENV=test`, and otherwise exits with an error. Each migration file and its `_applied_migrations` row commit in one transaction.
-
-```bash
-# Disposable local/CI test database
-TEST_DATABASE_URL=postgresql://postgres:<password>@127.0.0.1:5432/<your_test_db> bun run test:db-migrate
-```
-
-Tests never fall back to a default database either: with `NODE_ENV=test` the server's database client requires `TEST_DATABASE_URL`.
-
-### 5. Production Migrations
-Run from a trusted machine, never from CI:
-
-1. Check connectivity with `bun run check:db` (uses `.env`). After restoring the database, run `bun run verify:db` (`server/scripts/verify-db-restore.ts`), a read-only verifier: it checks the migration history, the schema against Drizzle, key-table row counts, paper invariants (ledger sums to cash, no fills on another user's or generation's order, no non-positive positions) and RLS on `paper_*` tables inside a read-only transaction that is always rolled back. It reads `SUPABASE_DB_URL`/`DATABASE_URL` (or `--url-env=VAR`), never `.env`; exit codes are 0 pass, 1 failure, 2 cannot connect, 3 usage error.
-2. Apply pending migrations against Supabase's **session** pooler (port 5432 on the pooler host; Render and most networks cannot reach the IPv6-only direct host). Take a `pg_dump` first for any database that already holds data:
-   ```bash
-   MIGRATION_DATABASE_URL="<supabase session pooler url>" bun run server/scripts/apply-migrations.ts
-   ```
-
-Production may not have the `_applied_migrations` tracking table if earlier migrations were applied by hand. The runner would then create it and apply **every** file in one run, and not every historical migration is safe to re-run. Before the first run, create `public._applied_migrations (name text primary key, applied_at timestamptz not null default now())` and insert the names of the files production already has, so only genuinely new files run. On Supabase the runner leaves the existing `auth` schema, `auth.uid()` and roles untouched; it only creates stand-ins where they are missing.
-
-### 6. Synthetic Demo (no market data, no credentials)
-For interviews or offline exploration, seed a scratch database with a deterministic synthetic dataset produced by the application's own code paths:
+### 6. Seed the synthetic demo (no market data, no credentials)
 
 ```bash
-docker run -d --name maet-demo-pg -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=maet_demo -p 127.0.0.1:5432:5432 postgres:16
-export MIGRATION_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/maet_demo
+docker run -d --name maet-demo-pg -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=maet_demo -p 127.0.0.1:5433:5432 postgres:16
+export MIGRATION_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5433/maet_demo
 bun run server/scripts/apply-migrations.ts
 bun run seed:demo
 ```
 
-It writes eight fictitious `DEMO-` companies with 2026 daily bars on the NSE trading calendar (seeded geometric Brownian motion with regime switches), a demo user (`demo@maet.invalid`) with a paper account and four fills made through the real fill writer, three saved screens, and a completed backtest run by the real runner-v3. Rerunning replaces only the demo rows. The script refuses non-local hosts, databases named like `prod`/`live`, and the app's own `DATABASE_URL`/`SUPABASE_DB_URL` unless `--i-know` is passed.
-
-A demo deployment sets `MAET_DEMO_MODE=1` on the server (exposed as `capabilities.demoMode`) and builds the frontend with `VITE_MAET_DEMO_MODE=1`. The site then shows a permanent "Demo — synthetic data, not market data" banner and labels every quote as synthetic. Live paper trading still rejects synthetic quotes; only the seed may fill against them.
+The seed writes eight `DEMO-` companies (seeded geometric Brownian motion with regime switches, rounded to the 0.05 tick), a demo user (`demo@maet.invalid`), a paper account with four fills through the real fill writer, three saved screens and a completed backtest from the real runner. Rerunning replaces only demo rows. It refuses non-local hosts, databases named like `prod`/`live`, the app's own `DATABASE_URL`/`SUPABASE_DB_URL`, and any database that already holds non-demo users or companies, unless `--i-know` is passed. For a demo deployment set `MAET_DEMO_MODE=1` on the server and build the frontend with `VITE_MAET_DEMO_MODE=1`; live paper trading still rejects synthetic quotes.
 
 ---
 
-## 6. Verification & Test Suite
+## 📜 Scripts
 
-All of the following run in CI (`.github/workflows/ci.yml`). Database-backed suites need `TEST_DATABASE_URL` pointing at a disposable PostgreSQL database.
+Run from the repository root.
 
-```bash
-# Typecheck frontend and backend, lint the frontend
-bun run typecheck
-bun run lint
+| Script | What it does |
+|---|---|
+| `bun run build` | Production build of the frontend (`src/`) |
+| `bun run --cwd server build` | Production build of the backend (`server/.output`) |
+| `bun run typecheck` | `tsc --noEmit` for frontend and server |
+| `bun run lint` | ESLint on the frontend |
+| `bun run --cwd src format` | Prettier on the frontend |
+| `bun run test` | `test:phase1` = unit + integration + concurrency |
+| `bun run test:unit` | Unit tests, no database (server domain/data/infra/routes, shared, frontend) |
+| `bun run test:integration` | Paper-trading and migration integration suites (PostgreSQL) |
+| `bun run test:concurrency` | Paper-trading concurrency races (PostgreSQL) |
+| `bun run test:advanced` | Migrates the test DB, then every remaining PostgreSQL feature suite and migration-upgrade test |
+| `bun run test:all` | unit + integration + concurrency + advanced |
+| `bun run test:e2e` | Playwright against a production build and the fixture backend |
+| `bun run test:<suite>` | One suite, e.g. `test:alerts`, `test:options`, `test:strategy-jobs`, `test:portfolio-backtest`, `test:strategy-engine`, `test:demo`, `test:migration-0030` |
+| `bun run test:db-migrate` | Apply migrations to `TEST_DATABASE_URL` |
+| `bun run test:load` | Bounded read-only load test of a local/staging backend (`-- --base http://127.0.0.1:3000`) |
+| `bun run check:test-wiring` | Fail if any tracked `*.test.ts` is not reachable from `test:all` |
+| `bun run check:bundle` | Fail if the landing route's initial JS grows > 10% over `scripts/bundle-budget.json` |
+| `bun run check:db` | Connectivity check using `.env` |
+| `bun run verify:db` | Read-only post-restore verifier (migrations, schema, row counts, paper invariants, RLS) |
+| `bun run seed:demo` | Seed the synthetic demo dataset |
+| `bun run seed:baselines` | Load `server/db/seeds/market_baseline_metrics.sql` |
+| `bun run enrich:nifty500` | Enrich NIFTY 500 company metadata |
+| `bun run smoke:screener-v4` | Screener smoke test |
+| `bun run worker:strategy-jobs` | Run the strategy job queue as its own process |
+| `bun run worker:evaluator` | Run the strategy deployment evaluator |
+| `bun run scripts/smoke-deploy.ts --sha <commit>` | Read-only smoke test of the deployed frontend and backend |
 
-# Fail if any tracked *.test.ts file is not reachable from test:all
-bun run check:test-wiring
+---
 
-# Unit tests (no database required): server domain/data/infra/api/workers, shared, frontend
-bun run test:unit
+## 🧪 Testing strategy
 
-# Paper-trading integration and concurrency suites (PostgreSQL)
-bun run test:integration
-bun run test:concurrency
-
-# Remaining PostgreSQL-backed feature suites and migration upgrade tests
-bun run test:advanced
-
-# Everything above in sequence
-bun run test:all
+```mermaid
+flowchart TB
+    pr(["pull request / push to main"]) --> v & i & c & a & e
+    v["validate<br/>typecheck · lint · check:test-wiring · test:unit"]
+    i["paper-trading-integration<br/>test:integration · postgres:16"]
+    c["paper-trading-concurrency<br/>test:concurrency · postgres:16"]
+    a["advanced-features<br/>test:advanced · postgres:16"]
+    e["e2e<br/>Playwright · fixture backend"]
+    v & i & c & a --> bf["build-frontend<br/>bun run build · check:bundle"]
+    v & i & c & a --> bb["build-backend<br/>nitro build · boot on Node 22<br/>probe /api/health for the commit"]
 ```
 
-End-to-end tests need no database, broker or secret: `bun run test:e2e` builds the frontend in
-production mode with `VITE_API_URL=https://api.test`, serves it with the node-server preview, and
-answers every backend request from `tests/e2e/support/mock-api.ts` (shaped like the real market,
-tRPC and SSE contracts) and to Supabase Auth (`https://supabase.test/auth/v1/{token,signup,logout}`). Install the browser
-once with `bunx playwright install chromium`. The specs cover the landing page, screener, chart and corporate actions,
-quote freshness, the paper terminal and account states (signed in, signed out, expired session, backend down), sign-in,
-sign-up, sign-out and session refresh/expiry, the cash ledger and its reconciliation, account pages, strategy creation,
-the tradebook import, Payoff Lab, World Monitor, the in-app error panel, chart shortcuts next to form controls, and
-layout at 360/768/1440 px (screenshots of `/login` and `/portfolio` go to `test-results/screenshots/`), each on one
-desktop and one mobile viewport unless noted.
+| Layer | Command | What it proves |
+|---|---|---|
+| Unit | `test:unit` | Pure domain logic: execution, margin, charges, indicators, metrics, XIRR, tax rules, payoff and Black-Scholes, exposure rules, route validation. No database or network. |
+| Property and metamorphic | part of `test:unit` | Seeded random checks: fills never exceed ⌊volume × rate⌋; post-order portfolio caps hold; truncation and random-future invariance of backtests; paper cash/realised/margin/fees reconcile after every fill; a position-reducing fill is never margin-rejected; walk-forward spans tile the range; PBO agrees with direct CSCV; the Angel One token budget is never exceeded. Every failure reproduces from its seed. |
+| Integration | `test:integration` | Paper engine against real PostgreSQL 16: engine integrity, risk checks and liquidation, portfolio snapshots, the returns/tax report, migration 0023 upgrades, the live feed, strategy versions. |
+| Concurrency | `test:concurrency` | Cancels racing fills, concurrent partial-fill ticks and concurrent deliveries of one idempotency key on real PostgreSQL. |
+| Advanced | `test:advanced` | Every other database-backed feature (alerts, scorecard, peers, breadth, screener DSL, backtests, data quality, corporate actions, options, strategy jobs/optimisation/deployments/replay, research reports, demo, tenant isolation and RLS) plus migration-upgrade tests 0013–0030 and the migration runner. |
+| End-to-end | `test:e2e` | Builds the frontend in production mode with `VITE_API_URL=https://api.test`, serves it with Node, and answers every backend and Supabase Auth request from `tests/e2e/support/mock-api.ts`. Covers landing, screener, charts and corporate actions, quote freshness, the paper terminal and account states (signed in, signed out, expired session, backend down), sign-in/up/out and refresh, ledger reconciliation, strategy creation, import, Payoff Lab, World Monitor, data quality, the in-app error panel, lazy chart loading, SSR assets and layout at 360/768/1440 px, on a desktop and a mobile Chromium project. |
 
-### Load and Deployment Checks
+- Database tests never fall back to a default database: with `NODE_ENV=test` the client requires `TEST_DATABASE_URL`.
+- `check:test-wiring` fails CI when a test file is not reachable from `test:all`, so tests cannot silently stop running.
+- Firefox and WebKit are opt-in: `E2E_ALL_BROWSERS=1 bunx playwright test --project=firefox --project=webkit`.
+
 ```bash
-# Bounded read-only load test against a LOCAL or staging backend (refuses the production hosts)
-bun run scripts/load-test.ts --base http://127.0.0.1:3000 --concurrency 20 --requests 1000
+# Database-backed suites locally
+export NODE_ENV=test BUN_TEST=1 TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/maet_test
+bun run test:integration && bun run test:concurrency && bun run test:advanced
 
-# Read-only smoke test of a deployment: revision on both tiers, readiness, CORS, auth boundary, DB query, quotes
-bun run scripts/smoke-deploy.ts --sha <commit>
+# End-to-end (no database, broker or secret needed)
+bunx playwright install chromium
+bun run test:e2e
 ```
 
-Measured results and every suite's counts are recorded in [docs/test-evidence.md](docs/test-evidence.md).
+<details>
+<summary><b>Recorded measurements (November 2026, local Docker Postgres 16 / Redis 7)</b></summary>
 
-### Production Builds
-```bash
-# Build frontend bundle
-bun run build
+Bounded load test against the production bundle (`--concurrency 20 --requests 1000`):
 
-# Build backend server bundle
-bun run --cwd server build
+| Route | p50 | p95 | Statuses |
+|---|---|---|---|
+| `/api/health` | 2 ms | 8 ms | 200 × 200 |
+| `/api/market/quotes` (cached) | 3 ms | 254 ms | 200 × 101, 429 × 99 |
+| `companies.searchCompanies` | 4 ms | 35 ms | 200 × 102, 429 × 98 |
+| `dataQuality.getPublicReport` | 2 ms | 7 ms | 200 × 101, 429 × 99 |
+
+About 1,194 requests/s with no 5xx and no network errors; the 429s are the per-IP bucket (capacity 300) engaging after its burst, as designed.
+
+Frontend bundle (gzip, initial JS a route needs before it renders): landing ≈ 154 kB; lazy-loading the chart libraries cut `/stock/$symbol` from 276 kB to 215 kB and `/payoff` from 318 kB to 212 kB.
+
+</details>
+
+---
+
+## ☁️ Deployment
+
+```mermaid
+flowchart LR
+    dev(["git push main"]) --> gh["GitHub"]
+    gh --> ci["CI Validation Workflow"]
+    gh --> vercel["Vercel Git integration<br/>bun run build → .vercel/output"]
+    gh --> render["Render autodeploy<br/>render.yaml · Node 22"]
+    vercel --> fe["maet-pi.vercel.app<br/>x-maet-build: sha"]
+    render --> be["maet.onrender.com<br/>/api/health · /api/ready"]
+    be --> sb[("Supabase Postgres<br/>transaction pooler :6543")]
+    be --> up[("Upstash Redis")]
+    fe -. verify-vercel.yml .-> g1{{"x-maet-build == sha"}}
+    be -. deploy-render.yml .-> g2{{"/api/ready 200 for sha<br/>+ smoke-deploy --backend-only"}}
 ```
 
----
+| Tier | Platform | Notes |
+|---|---|---|
+| Frontend | Vercel, root directory `src`, production alias `maet-pi.vercel.app` | Production always builds; a preview builds only when the commit message contains `[preview]` (protects the Hobby deployment quota). Previews have no `VITE_API_URL`, so they never reach production data. |
+| Backend | Render web service, free plan | `cd .. && bun install && cd server && bun run build`, `node .output/server/index.mjs`, health check `/api/health`; build filter includes `shared/**` and the lockfile. |
+| Database + auth | Supabase (Vercel Marketplace resource) | App uses the transaction pooler (6543); migrations use the session pooler (5432). Render has no IPv6, so the direct `db.<ref>` host is unreachable. |
+| Redis | Upstash (Vercel Marketplace resource) | `rediss://` URL in `UPSTASH_REDIS_URL`. |
 
-## 7. Financial & Research Invariants Checked in CI
+**Health semantics.** `GET /api/health` is liveness: it always answers 200 (Render restarts on non-2xx, which cannot fix an external outage) and reports `status` (`ok`/`degraded`), `version` and per-component `checks` (`database`, `redis`, `orchestrator`, `marketData`). `GET /api/ready` returns the same body but answers **503** unless every check passes; release gates use it.
 
-CI runs tests for these invariants on every pull request and push to `main`. Items marked *(research)* exercise modules from section 2 that production backtests do not call; the rest cover production code.
-
-1. **Participation cap** *(research)*: a capped order fills at most ⌊bar volume × rate⌋ shares; when that is 0, or the volume is missing, zero, negative or not a number, nothing fills and the reason is recorded (2,000-case seeded check). Market impact scales with $\sqrt{\text{participation}}$, raising buy and lowering sell fill prices (`server/domain/strategy/execution-participation.test.ts`, `p2-research-invariants.test.ts`).
-2. **Corporate Action Split Invariant** *(research)*: stock splits (e.g. 2:1) adjust historical series without creating artificial drawdown anomalies (`p2-research-invariants.test.ts`).
-3. **Look-Ahead Isolation** *(research)*: point-in-time fundamentals never show a revision published after simulation time $T$, and a row with unknown availability is never visible (`server/domain/fundamentals/point-in-time.test.ts`).
-4. **Shared capital and exposure caps** *(research)*: candidates competing on one bar never spend more than free cash; open-position, position, sector and gross caps hold on the portfolio as it would be after each order (40-run seeded check); entries at bar *i*'s open are sized without bar *i*'s close or intrabar exits (50 random perturbations) (`portfolio-invariants.test.ts`).
-5. **Walk-Forward Partitioning**: each window is exactly T training → V validation → V out-of-sample days, test segments tile the range (300-case seeded check), and test candles never enter training/validation. Rejected windows hold cash and count in every OOS aggregate (`server/domain/strategy/walk-forward.test.ts`).
-6. **Probability of Backtest Overfitting**: CSCV gives ≈0.5 for i.i.d. noise candidates, 0 for a dominant candidate and >0.9 when in-sample winners lose out of sample; it agrees with a direct computation on 30 seeded return matrices (`robustness-pbo.test.ts`).
-7. **Robustness Overfit Detection**: fragile parameter spikes (e.g. high Sharpe with zero neighbour support) are flagged with `OVERFIT_RISK` (`p2-research-invariants.test.ts`).
-8. **Look-Ahead and risk gates (runner-v3)**: a run truncated at $T$, or with every bar after $T$ replaced by random data, reproduces the full run's trades and equity before $T$; fill-bar high/low/close/volume cannot influence decisions made at the open; drawdown and daily-loss limits halt trading; no return is ever computed on non-positive equity (60-run seeded check) (`metamorphic-invariants.test.ts`, `truncated-history.test.ts`, `fill-bar-look-ahead.test.ts`, `runner-v3-risk-gates.test.ts`).
-9. **Paper engine accounting**: on seeded random fill sequences, cash, realised P&L, margin and fees reconcile with the trade history after every fill, fees are charged once, closing at the mark moves unrealised into realised P&L, and a long on a price path earns the same as a short on its mirror. A position-reducing fill is never margin-rejected (300-trial sweep); other positions are marked at live prices; replaying the ledger reproduces every row's balance; three concurrent deliveries of one idempotency key give one order and one fill (Postgres) (`shared/domain/paper-trading/engine-invariants.test.ts`, `execution.test.ts`, `server/modules/paper-trading/risk-checks.integration.test.ts`).
-10. **RBAC & Security Boundaries**: ingestion and administrative mutations require admin claims from verified JWT `app_metadata`; every user-owned table has owner-only RLS (including thesis child tables, migration 0029); another user's run, report or replay is `NOT_FOUND` (`server/infra/auth/auth.test.ts`, `server/api/paper/auth-boundary.test.ts`, `workspace/tenant-isolation` and `trade-theses/ownership` Postgres tests, `0028`/`0029-upgrade.integration.test.ts`, `research-reports` and `strategy-replay` Postgres tests).
-11. **Bounded resources**: the Angel One feed never exceeds its 1,000-token budget and never drops paper or alert symbols (400-step random check); stored backtests are capped at 50 per user; screener filters at 20; concurrent NSE master loads share one fetch (`server/workers/live-feed-budget.test.ts`, `backtest-v2` Postgres test, `screener` router test, `nse-company-master` test).
-12. **Capital-gains rules**: STCG/LTCG classification at the 12-month boundary, the 23 Jul 2024 rate change, the shared ₹1.25 lakh exemption and the loss set-off order (`shared/domain/investing/capital-gains.test.ts`); XIRR against reference cash flows and scale invariance (`xirr.test.ts`).
-13. **Options payoff**: Black-Scholes reference values and put-call parity, Greeks against finite differences, exact breakevens, unlimited-loss detection and iron-condor max profit = net credit × lots × lot size (`shared/domain/options/black-scholes.test.ts`, `payoff.test.ts`).
-14. **No invented account figures**: with an expired session or a failing backend the dashboard, terminal and portfolio show a status line and no balance (`tests/e2e/paper-account-state.spec.ts`).
-
-Not guaranteed: backtests are **not survivorship-free** (they use today's symbol lists) and fundamentals carry no real availability dates. See §2.C.
+> [!TIP]
+> Production migrations run from a trusted machine, never from CI, through the session pooler, after a `pg_dump`. The full procedure, environment placement and the data-store restore runbook are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ---
 
-## 8. Deployment Architecture
+## 🔐 Security model
 
-- **Frontend (Vercel)**: deploys `main` to production through the Git integration (TanStack Start, prebuilt Nitro output in `.vercel/output`). Every response carries `x-maet-build: <commit>`. `verify-vercel.yml` waits until `https://maet-pi.vercel.app/` serves the pushed commit, so a failed, rate-limited or unpromoted build fails the workflow instead of silently leaving an older revision live. Preview deployments are opt-in: the project's Ignored Build Step (`src/scripts/vercel-ignore-build.sh`) builds production always and a preview only when the commit message contains `[preview]`, so previews cannot use up the Hobby deployment quota production needs (CI builds and e2e-tests the frontend on every PR instead).
-- **Backend (Render)**: Node 22, deployed from `main` using `render.yaml`. CI boots the built bundle on Node 22 (Bun runs the tests, Node runs production). `deploy-render.yml` waits until `/api/ready` answers 200 for the pushed commit, then runs `scripts/smoke-deploy.ts --backend-only` (CORS preflight from the production origin, 401 on an anonymous protected procedure, a public DB-backed query, the quotes API; all read-only). `bun run scripts/smoke-deploy.ts --sha <commit>` checks both tiers.
-- **Health semantics**: `GET /api/health` is liveness (Render's `healthCheckPath`): it always answers HTTP 200, so Render does not restart an instance over an external outage. `GET /api/ready` returns the same body but answers **503** unless every check passes: database, Redis, the orchestrator and market data (live Angel One or the Yahoo fallback). The body reports `status: "ok"` or `"degraded"`, `version` (the deployed commit) and per-component `checks`: `database` (live `select 1`) and `redis` (live `PING`), each with a 2 s timeout and cached for 10 s, plus `orchestrator` and `marketData` as reported by those components. Database connectivity failures surface from tRPC as `SERVICE_UNAVAILABLE` (503), not as 500. `GET /health/detailed` (row counts, DLQ stats, recent ingestion runs) requires an admin JWT.
-- **Database (Supabase)**: the application connects through the Supavisor transaction pooler (port `6543`, `sslmode=require`); Render has no IPv6, so the direct `db.<ref>.supabase.co` host is unreachable from it.
+| Control | Implementation |
+|---|---|
+| Authentication | Supabase JWTs verified with `jose` against `<SUPABASE_URL>/auth/v1/.well-known/jwks.json`, issuer and audience `authenticated` checked, 5 s clock tolerance. `requireAuth` answers 401 for missing/invalid tokens and 503 when JWKS is unreachable on a cold cache. |
+| Authorisation | `publicProcedure`, `protectedProcedure` (requires a user) and `adminProcedure` (requires `app_metadata.role === "admin"`, never `user_metadata`). Every paper query filters by the authenticated user; another user's run, report or replay is `NOT_FOUND`. |
+| Row-level security | Defence in depth for clients that talk to Supabase directly: market tables are public `SELECT` with writes revoked; paper tables are owner-only `SELECT` with client writes revoked; the outbox is service-role only; user-owned Strategy Lab, alert and workspace tables are client read-only (`0028`); thesis child tables get owner policies through their parent (`0029`). |
+| Immutable history | Fills and ledger rows are append-only by trigger (SQLSTATE `55000`). |
+| Rate limiting | Token buckets on `/api/trpc`, `/api/market/*`, `/api/paper/*`, `/api/world/*` and `/api/auth/*` (SSE streams and `OPTIONS` excluded): 300 per IP refilling 5/s and 120 per user refilling 2/s; denial is 429 with `Retry-After`. tRPC batching is disabled. |
+| Client IP | `cf-connecting-ip` / `true-client-ip` first (Render serves through Cloudflare), then `X-Forwarded-For` counted from the right by `TRUSTED_PROXY_HOPS`, never the client-controlled leftmost entry. |
+| CORS | Exact-origin allowlist from `FRONTEND_ORIGIN`. |
+| Request size | Declared bodies over 256 KiB get 413. |
+| Error masking | In production, internal tRPC errors become "Internal server error" without stacks; database outages map to 503 `SERVICE_UNAVAILABLE` without leaking host or SQL; logs redact passwords, TOTP secrets, API keys and authorization/cookie/idempotency headers. |
+| Secrets | Broker credentials encrypted with AES-256-GCM; only public values (`VITE_*`, the anon key) reach the browser. |
+| Response headers | `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, CSP `frame-ancestors 'none'` set in `src/vite.config.ts`. |
+| Orders | No code path sends an order to a broker. |
 
 ---
 
-## 9. License & Project Disclaimer
+## ⚖️ Design decisions and trade-offs
 
-MAET is designed for market intelligence, quantitative strategy research, backtesting, and educational simulation. It does not provide real-money order routing to live brokerage exchanges and does not constitute investment or financial advice.
+<details>
+<summary><b>Why the system is built the way it is</b></summary>
+
+| Decision | Benefit | Cost |
+|---|---|---|
+| One Render web service runs the market workers and the strategy job queue in-process | Free tier, one deploy, no queue infrastructure | Single point of failure; CPU-heavy work (a synchronous `backtestV2.run`) shares the event loop with tick matching |
+| Margin account (cash moves only by realised P&L and fees), 5× leverage | Shorts and simple equity maths; margin calls are meaningful | Not how a cash (CNC) account behaves; buying power is not "cash" |
+| Account row lock + SERIALIZABLE + unique constraints | Strong correctness that is easy to reason about | Lower throughput per account; retries add latency under contention |
+| Reject delayed quotes for execution | Fills are always against a tradable live price | Orders are refused whenever the live feed is down, and for BSE |
+| Every paper fill charged at delivery rates | Never understates costs | Overstates intraday costs |
+| Transactional outbox for events | Events can never disagree with committed state | At-least-once delivery that needs Redis; the UI keeps polling as a fallback |
+| Pure domain logic in `shared/` | Unit-testable without I/O; paper trading, backtests and the UI use the same code | Domain types and database rows must be kept in sync |
+| tRPC + Zod instead of generated clients | Shared types without code generation, runtime validation at the boundary | TypeScript-only consumers |
+| Exact payoff from kinks instead of sampling | Exact breakevens and true "Unlimited" detection in O(strikes) | Only valid for piecewise-linear expiry payoffs (the before-expiry curve is mark-to-model) |
+| Browser-side tradebook import | Personal financial data never leaves the tab | Large files are held in browser memory |
+| Rule-based world exposure hints | Explainable and testable, every symbol checked against the shipped NSE universe | Misses anything a rule does not name |
+| Build-time demo flag | Ordinary builds make no extra request and render nothing extra | A demo needs its own build |
+
+**How it would scale beyond one instance.** Correctness would hold, because money-moving state is in PostgreSQL behind row locks, unique constraints and SERIALIZABLE transactions, so two matchers cannot double-fill. Efficiency would not: the quote store, volume tracker, risk-monitor marks, memory rate-limit buckets and SSE slots are per process, and every instance would match every tick. The next steps are the Redis rate-limit store (already implemented), a single elected matcher or partitioning by symbol, and the job runner in its own service.
+
+</details>
+
+---
+
+## 🚧 Honest limitations
+
+> [!WARNING]
+> These are properties of the current code, stated so that no result is read as more than it is.
+
+- **Backtests are not survivorship-free.** They use today's symbol lists; `universe_membership` is never populated.
+- **No point-in-time fundamentals.** No ingested source supplies filing or announcement dates, so `fundamentals.filing_date` and `available_from` stay null. The `/data-quality` page reports both gaps.
+- **Price-return backtests.** Yahoo's stored candles are already split-adjusted, so corporate actions are ingested and **warned about** in each backtest window but not applied, and dividends are not in returns.
+- **Research-only modules.** The spread/impact execution model, point-in-time fundamentals and the shared-capital portfolio engine are covered by tests but not called by production backtests, which charge slippage as a flat bps debit.
+- **NSE only for live data.** BSE symbols get no live ticks, so BSE resting orders do not fill and BSE positions are not margin-monitored live. Paper interest subscriptions are capped at 150 symbols.
+- **Options chains are manual.** Chains appear only after an admin runs the ingestion mutation; there is no scheduled options ingestion.
+- **Strategy deployments are disabled in the UI.** The live signal evaluator runs only as `bun run worker:evaluator`.
+- **Paper outbox has no dead-letter state.** Failing events retry with backoff indefinitely.
+- **Free-plan sleep.** An idle Render instance sleeps: the portfolio snapshot misses those days (gaps are counted, not filled) and queued jobs wait until it wakes.
+- **No metrics exporter or tracing.** Observability is structured logs plus the health endpoints.
+- **Tax figures are estimates** for a paper account: no surcharge, slabs, brought-forward losses or grandfathering.
+
+---
+
+## 📡 Data sources and licensing
+
+| Source | Used for | How MAET treats it |
+|---|---|---|
+| Angel One SmartAPI | Live NSE quotes (REST + WebSocket), option chains | Executable for paper fills while fresh and in session |
+| Yahoo Finance | Delayed quote fallback, historical candles, dividends and splits | Always labelled `delayed`; refused for paper fills by default |
+| NSE | Company master, index constituents | Reference data; NSE's data policy restricts redistribution, so MAET is a research project and labels every quote with its source and delay |
+| USGS, NASA EONET, GDELT, World Bank | World Monitor | Attribution kept; GDELT links out and never republishes article bodies; World Bank under CC BY 4.0 |
+| TradingView | Ticker-tape widget, Lightweight Charts library | The widget is display-only and never read; the chart library (Apache-2.0) draws MAET's own data |
+| OpenFreeMap | World Monitor basemap | Attribution kept |
+
+A commercial launch would need a licensed data vendor or an exchange agreement; MAET does not sell or export data.
+
+---
+
+## ❓ FAQ and troubleshooting
+
+<details>
+<summary><b>The server exits with "… is required" or "Invalid environment configuration"</b></summary>
+
+Outside `NODE_ENV=test`, every Supabase, Redis and Angel One variable listed in [Configure the environment](#2-configure-the-environment) must be set, `ANGELONE_MASTER_KEY` must be at least 32 characters and `ANGELONE_PIN` 4–8 digits.
+</details>
+
+<details>
+<summary><b><code>bun run dev</code> starts but no website appears</b></summary>
+
+The root `dev` script runs only the standalone orchestrator. Start `bun run --cwd server dev` and `bun run --cwd src dev` in two terminals.
+</details>
+
+<details>
+<summary><b>The login page says "Sign-in is not configured"</b></summary>
+
+The frontend was built without `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. There is deliberately no fallback project. Set them and rebuild (Vite inlines them at build time).
+</details>
+
+<details>
+<summary><b>My paper MARKET order is rejected</b></summary>
+
+MARKET orders need the NSE session to be `OPEN` (09:15–15:30 IST on a trading day) and a live quote no older than `PAPER_EXECUTION_MAX_QUOTE_AGE_MS` from the order's exchange. Without Angel One credentials every quote is a delayed Yahoo quote, which is refused unless `PAPER_EXECUTION_ALLOW_DELAYED=true`. A retried request with the same idempotency key still gets its original answer after the close.
+</details>
+
+<details>
+<summary><b>My LIMIT order never fills</b></summary>
+
+Resting orders fill only on live ticks with traded volume since the previous tick, and only for NSE symbols in the live feed. An instrument's first tick after a restart only sets the volume baseline. BSE orders do not fill.
+</details>
+
+<details>
+<summary><b><code>/api/ready</code> answers 503 but <code>/api/health</code> is 200</b></summary>
+
+That is by design: health is liveness, readiness requires every dependency. Read the `checks` object in the body to see which of `database`, `redis`, `orchestrator` or `marketData` is failing.
+</details>
+
+<details>
+<summary><b>Paper updates are not live; the network tab shows <code>/api/paper/stream</code> 503</b></summary>
+
+The paper stream needs Redis. Without it events stay `PENDING` in the outbox and the UI polls instead (3 s with working orders, else 10 s).
+</details>
+
+<details>
+<summary><b><code>apply-migrations.ts</code> or a database test refuses to run</b></summary>
+
+The migration runner only migrates `MIGRATION_DATABASE_URL` (or `TEST_DATABASE_URL` with `NODE_ENV=test`), and database tests require `TEST_DATABASE_URL`. Nothing falls back to a default database, on purpose.
+</details>
+
+<details>
+<summary><b>Playwright cannot find a browser</b></summary>
+
+Run `bunx playwright install chromium` once. The suite builds the frontend itself and never reuses a running server, so a build pointed at a real backend can never be tested by mistake.
+</details>
+
+<details>
+<summary><b>World Monitor says "fetched by your browser"</b></summary>
+
+Render's network cannot reach NASA EONET or GDELT. When the server reports one of them stale with no data, the page fetches it from your browser with the same normaliser the server uses and labels it so.
+</details>
+
+<details>
+<summary><b>The first request to the live site is slow</b></summary>
+
+The Render free plan sleeps when idle; the first request wakes the instance. Queued strategy jobs also wait until it wakes.
+</details>
+
+---
+
+## 📖 Documentation
+
+| Document | Contents |
+|---|---|
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System context, every worker in the web process, quote / paper order / LIMIT fill / backtest request flows, module map, data model, health, security model, failure behaviour, known gaps, World Monitor |
+| [docs/PAPER_TRADING_ENGINE.md](docs/PAPER_TRADING_ENGINE.md) | Accounts and generations, order lifecycle, execution gates, the fill writer, locking and retries, brackets and OCO, margin and liquidation, ledger invariants, statutory charges, idempotency, returns and tax, tradebook import |
+| [docs/RESEARCH_ENGINE.md](docs/RESEARCH_ENGINE.md) | Where a backtest comes from, the runner-v3 bar loop, cost model, portfolio engine, walk-forward, metrics, corporate actions, canonical indicators, Payoff Lab, run reports |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Production targets, health contract, release gates, smoke and load tests, Vercel preview quota, environment placement, production migrations, restore runbook, production log |
+
+---
+
+<div align="center">
+
+**MAET** is built for market research, strategy research, backtesting and educational simulation.<br/>
+It does not route real-money orders and does not constitute investment or financial advice.
+
+</div>

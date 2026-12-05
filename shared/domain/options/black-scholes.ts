@@ -34,7 +34,7 @@ export interface OptionValuation {
 const DAYS_PER_YEAR = 365;
 const INV_SQRT_2PI = 1 / Math.sqrt(2 * Math.PI);
 
-export function normPdf(x: number): number {
+function normPdf(x: number): number {
   return INV_SQRT_2PI * Math.exp(-0.5 * x * x);
 }
 

@@ -18,7 +18,7 @@ const toUnits = (value: string | number): number => Math.round(Number(value) * U
 const toRupees = (units: number): number => units / UNITS_PER_RUPEE;
 
 /** Cash differences below one paisa are rounding, the same tolerance the snapshot job uses. */
-export const RECONCILIATION_TOLERANCE_INR = 0.01;
+const RECONCILIATION_TOLERANCE_INR = 0.01;
 
 export interface LedgerRow {
   entry: PaperLedgerEntry;
@@ -39,7 +39,7 @@ export interface LedgerRow {
  *   older rows that shared one balance_after per fill. Without a unique chain the server's
  *   order is kept.
  */
-export function inPostingOrder(entries: readonly PaperLedgerEntry[]): PaperLedgerEntry[] {
+function inPostingOrder(entries: readonly PaperLedgerEntry[]): PaperLedgerEntry[] {
   const ordered: PaperLedgerEntry[] = [];
   for (let start = 0; start < entries.length; ) {
     let end = start + 1;

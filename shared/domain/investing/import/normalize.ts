@@ -68,7 +68,7 @@ export const isMappingComplete = (mapping: ColumnMapping) =>
   [mapping.date, mapping.symbol, mapping.side, mapping.quantity, mapping.price].every((index) => index >= 0);
 
 /** Indian-formatted numbers: "₹1,23,456.50" → 123456.5. */
-export function parseAmount(text: string | undefined): number | null {
+function parseAmount(text: string | undefined): number | null {
   const cleaned = (text ?? "").replace(/[₹,\s]/g, "");
   return /^-?(\d+\.?\d*|\.\d+)$/.test(cleaned) ? Number(cleaned) : null;
 }

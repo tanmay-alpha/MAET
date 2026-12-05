@@ -78,8 +78,8 @@ export interface PortfolioMetricsOptions {
   anchorStartsAfterClose?: boolean;
 }
 
-export const MIN_CONSECUTIVE_RETURNS_FOR_VOLATILITY = 2;
-export const MIN_CALENDAR_DAYS_FOR_CAGR = 365;
+const MIN_CONSECUTIVE_RETURNS_FOR_VOLATILITY = 2;
+const MIN_CALENDAR_DAYS_FOR_CAGR = 365;
 
 const DAY_MS = 86_400_000;
 
@@ -92,7 +92,7 @@ function dateOfDay(day: number): string {
 }
 
 /** Weekdays in (fromExclusive, toInclusive]. */
-export function weekdaysBetween(fromExclusive: string, toInclusive: string): number {
+function weekdaysBetween(fromExclusive: string, toInclusive: string): number {
   let count = 0;
   for (let day = dayNumber(fromExclusive) + 1; day <= dayNumber(toInclusive); day++) {
     const weekday = new Date(day * DAY_MS).getUTCDay();

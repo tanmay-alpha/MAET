@@ -1,4 +1,4 @@
-export const DATABASE_PREPARE_DISABLED = true;
+const DATABASE_PREPARE_DISABLED = true;
 
 export type DatabaseDiagnostics = {
   dbUrlSet: boolean;

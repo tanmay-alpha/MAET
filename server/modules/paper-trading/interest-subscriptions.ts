@@ -26,7 +26,7 @@ export interface PaperInterestRow {
 /** Exchanges the live feed streams (the socket subscribes NSE cash, exchangeType 1). */
 const STREAMED_EXCHANGES: Record<string, true> = { NSE: true };
 
-export const PAPER_INTEREST_REFRESH_MS = 60_000;
+const PAPER_INTEREST_REFRESH_MS = 60_000;
 
 /**
  * EXCHANGE:SYMBOL pairs per user with a working order or an open position in the

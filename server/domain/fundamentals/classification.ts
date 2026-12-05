@@ -12,7 +12,7 @@ export type MarketCapClassification = {
   methodology: string;
 };
 
-export const RANKED_MARKET_CAP_METHODOLOGY =
+const RANKED_MARKET_CAP_METHODOLOGY =
   "Stored NSE universe ranked by latest verified INR market capitalisation; ranks 1-100 large, 101-250 mid, 251+ small. This is a fallback until a verified AMFI classification is ingested.";
 
 /**

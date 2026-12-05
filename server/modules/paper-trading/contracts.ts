@@ -39,7 +39,7 @@ const PaperOrderSymbolSchema = z
   .max(MAX_PAPER_SYMBOL_LENGTH)
   .regex(MARKET_SYMBOL_PATTERN, "Invalid symbol");
 
-export const PaperMarketOrderSchema = z
+const PaperMarketOrderSchema = z
   .object({
     type: z.literal("MARKET"),
     clientOrderId: z.string().uuid(),
@@ -53,7 +53,7 @@ export const PaperMarketOrderSchema = z
   })
   .strict();
 
-export const PaperLimitOrderSchema = z
+const PaperLimitOrderSchema = z
   .object({
     type: z.literal("LIMIT"),
     clientOrderId: z.string().uuid(),
@@ -68,7 +68,7 @@ export const PaperLimitOrderSchema = z
   })
   .strict();
 
-export const PaperStopLossLimitOrderSchema = z
+const PaperStopLossLimitOrderSchema = z
   .object({
     type: z.literal("STOP_LOSS_LIMIT"),
     clientOrderId: z.string().uuid(),

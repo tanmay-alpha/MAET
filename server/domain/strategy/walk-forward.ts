@@ -191,7 +191,7 @@ export interface WalkForwardAnalysisResult {
 }
 
 /** Validation Sharpe below this rejects the window's parameters as overfit. */
-export const VALIDATION_SHARPE_FLOOR = -1.0;
+const VALIDATION_SHARPE_FLOOR = -1.0;
 const DEFAULT_WARMUP_BARS = 250;
 /** Combinations optimised per window: the first ones of the (at most MAX_SWEEP_COMBINATIONS) grid. */
 const MAX_COMBINATIONS = 100;
@@ -318,7 +318,7 @@ function summarise(result: V3BacktestRunResult): WindowMetricsSummary {
  * The strategy's own execution and cost settings, fully invested long from the first bar to the
  * last, with no stops or exits.
  */
-export function buyAndHoldDefinition(definition: StrategyDefinition): StrategyDefinition {
+function buyAndHoldDefinition(definition: StrategyDefinition): StrategyDefinition {
   return {
     name: `${definition.name} buy-and-hold`,
     direction: "LONG_ONLY",

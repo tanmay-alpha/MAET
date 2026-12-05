@@ -10,9 +10,9 @@ import type { Instrument, Leg, Side } from "@shared/domain/options/payoff";
 import { MAX_LEGS, isCalendarDate, parsePayoffSearch, type PayoffSearch } from "./payoff-search";
 
 export const PAYOFF_LAB_STORAGE_KEY = "maet:payoff-lab";
-export const DEFAULT_SYMBOL = "NIFTY";
-export const DEFAULT_RATE_PCT = 6.5;
-export const DEFAULT_IV_PCT = 14;
+const DEFAULT_SYMBOL = "NIFTY";
+const DEFAULT_RATE_PCT = 6.5;
+const DEFAULT_IV_PCT = 14;
 
 export interface ContractDraft {
   symbol: string;

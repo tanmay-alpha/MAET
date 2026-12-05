@@ -137,7 +137,7 @@ const USER_FACING_CODES: Record<string, true> = {
 };
 
 /** The message to show for a failed call: the server's own text for user-facing errors, plain language otherwise. */
-export function userFacingTrpcMessage(httpStatus: number, code: string | undefined, serverMessage: string | undefined): string {
+function userFacingTrpcMessage(httpStatus: number, code: string | undefined, serverMessage: string | undefined): string {
   // tRPC's own routing error (client/server version skew), not a missing resource.
   if (serverMessage && /procedure on path/u.test(serverMessage)) return UNSUPPORTED_REQUEST_MESSAGE;
   if (code && USER_FACING_CODES[code] && serverMessage) return serverMessage;
@@ -192,7 +192,7 @@ export function createQueryProcedure<TInput = void, TOutput = any>(path: string)
   };
 }
 
-export function createMutationProcedure<TInput = void, TOutput = any>(path: string) {
+function createMutationProcedure<TInput = void, TOutput = any>(path: string) {
   return {
     mutate: (input: TInput, options?: any): Promise<TOutput> => trpcMutation<TInput, TOutput>(path, input),
     useMutation: (options?: any) =>
