@@ -1,6 +1,6 @@
 import type { WalkForwardAnalysisResult } from "../../../server/domain/strategy/walk-forward";
 import { EquityLine } from "./equity-line";
-import { decimal, percent, signTone } from "./format";
+import { decimal, percent, signedPercent, signTone } from "./format";
 import { MetricGrid } from "./page-chrome";
 
 interface Props {
@@ -33,17 +33,17 @@ export function WalkForwardView({ result }: Props) {
         <MetricGrid
           label="Walk-forward summary"
           items={[
-            { label: "OOS return", value: percent(summary.oosReturnTotal), tone: signTone(summary.oosReturnTotal) },
-            { label: "OOS CAGR", value: percent(summary.oosAnnualisedReturn), tone: signTone(summary.oosAnnualisedReturn) },
+            { label: "OOS return", value: signedPercent(summary.oosReturnTotal), tone: signTone(summary.oosReturnTotal) },
+            { label: "OOS annualised return", value: signedPercent(summary.oosAnnualisedReturn), tone: signTone(summary.oosAnnualisedReturn) },
             { label: "OOS Sharpe", value: decimal(summary.oosSharpe), tone: signTone(summary.oosSharpe) },
             { label: "OOS max drawdown", value: percent(summary.oosDrawdownMax), tone: summary.oosDrawdownMax ? "text-bear" : "" },
             {
               label: "Buy & hold, same dates and costs",
-              value: benchmark ? percent(benchmark.totalReturn) : "—",
+              value: benchmark ? signedPercent(benchmark.totalReturn) : "—",
               tone: signTone(benchmark?.totalReturn),
             },
             { label: "OOS Sharpe (window mean)", value: decimal(summary.oosSharpeAvg), tone: signTone(summary.oosSharpeAvg) },
-            { label: "Retention vs in-sample", value: summary.performanceRetention == null ? "—" : percent(summary.performanceRetention, 1) },
+            { label: "Retention vs in-sample", value: summary.performanceRetention == null ? "—" : percent(summary.performanceRetention) },
             { label: "Walk-forward efficiency", value: decimal(summary.walkForwardEfficiency) },
             { label: "Windows traded / in cash", value: `${summary.testedWindowsCount} / ${summary.cashWindowsCount} of ${summary.totalWindowsCount}` },
           ]}
@@ -77,7 +77,7 @@ export function WalkForwardView({ result }: Props) {
                 <th className="px-3 py-1.5 text-right font-medium">Validation Sharpe</th>
                 <th className="px-3 py-1.5 text-right font-medium">OOS Sharpe</th>
                 <th className="px-3 py-1.5 text-right font-medium">OOS return</th>
-                <th className="px-3 py-1.5 text-right font-medium">OOS max DD</th>
+                <th className="px-3 py-1.5 text-right font-medium">OOS max drawdown</th>
                 <th className="px-3 py-1.5 font-medium">Validation</th>
                 <th className="px-3 py-1.5 font-medium">OOS held</th>
               </tr>
@@ -97,8 +97,8 @@ export function WalkForwardView({ result }: Props) {
                   <td className="px-3 py-1.5 text-right">{w.isMetrics ? w.isMetrics.sharpe.toFixed(2) : "—"}</td>
                   <td className="px-3 py-1.5 text-right">{w.valMetrics ? w.valMetrics.sharpe.toFixed(2) : "—"}</td>
                   <td className={`px-3 py-1.5 text-right ${signTone(w.oosMetrics.sharpe)}`}>{w.oosMetrics.sharpe.toFixed(2)}</td>
-                  <td className={`px-3 py-1.5 text-right ${signTone(w.oosMetrics.totalReturn)}`}>{percent(w.oosMetrics.totalReturn, 1)}</td>
-                  <td className="px-3 py-1.5 text-right text-bear">{percent(w.oosMetrics.maxDrawdown, 1)}</td>
+                  <td className={`px-3 py-1.5 text-right ${signTone(w.oosMetrics.totalReturn)}`}>{signedPercent(w.oosMetrics.totalReturn)}</td>
+                  <td className="px-3 py-1.5 text-right text-bear">{percent(w.oosMetrics.maxDrawdown)}</td>
                   <td className={`px-3 py-1.5 font-sans ${w.validationAccepted ? "text-bull" : "text-bear"}`} title={w.rejectionReason ?? undefined}>
                     {w.validationAccepted ? "Accepted" : "Rejected"}
                   </td>

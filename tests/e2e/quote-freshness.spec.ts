@@ -1,7 +1,7 @@
 import { BASE_PRICES } from "./support/data";
 import { test, expect } from "./support/fixtures";
 
-const price = (value: number) => value.toLocaleString("en-IN");
+const price = (value: number) => value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 test("after hours: closed-market delayed quotes are labelled delayed, never live", async ({
   page,

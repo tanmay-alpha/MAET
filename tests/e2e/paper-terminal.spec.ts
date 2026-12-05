@@ -60,13 +60,13 @@ test("paper terminal: a LIMIT order sends the contract payload, lists the fixtur
 
   await expect(ticket.getByText("Limit BUY order placed at ₹2400", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Pending Orders (1)" }).click();
-  const firstRow = page.getByRole("row").filter({ hasText: "₹2400.00" });
+  const firstRow = page.getByRole("row").filter({ hasText: "₹2,400.00" });
   await expect(firstRow.getByRole("cell")).toHaveText([
     /\d{2}:\d{2}/,
     "RELIANCE",
     "BUY",
     "LIMIT",
-    "₹2400.00",
+    "₹2,400.00",
     "15",
     "PENDING",
     "Cancel",
@@ -97,7 +97,7 @@ test("paper terminal: a LIMIT order sends the contract payload, lists the fixtur
 
   await expect(page.getByRole("button", { name: "Pending Orders (1)" })).toBeVisible();
   await expect(firstRow).toHaveCount(0);
-  await expect(page.getByRole("row").filter({ hasText: "₹2390.50" })).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: "₹2,390.50" })).toBeVisible();
 });
 
 test("paper terminal: a SL-LIMIT buy with its trigger above the limit is blocked with the reason", async ({

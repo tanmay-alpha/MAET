@@ -167,6 +167,8 @@ export function EquityCurveChart({ data, height = 200, showArea = true }: Equity
   return (
     <canvas
       ref={canvasRef}
+      role="img"
+      aria-label="Equity curve"
       className="w-full"
       style={{ height }}
     />

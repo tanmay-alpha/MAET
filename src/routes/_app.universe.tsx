@@ -112,7 +112,14 @@ function Universe() {
             })}
           </tbody>
         </table>
-        {companies.isError && <p className="p-6 text-center text-sm text-bear">The company list is unavailable right now.</p>}
+        {companies.isError && (
+          <div role="alert" className="p-6 text-center text-sm">
+            <p className="text-bear">The company list is unavailable right now.</p>
+            <button type="button" onClick={() => void companies.refetch()} disabled={companies.isFetching} className="mt-3 rounded border border-border px-3 py-1.5 text-xs hover:bg-accent disabled:opacity-50">
+              {companies.isFetching ? "Retrying…" : "Try again"}
+            </button>
+          </div>
+        )}
         {!companies.isLoading && !companies.isError && companies.data?.items.length === 0 && <p className="p-6 text-center text-sm text-muted-foreground">No NSE company matches this search.</p>}
       </div>
 

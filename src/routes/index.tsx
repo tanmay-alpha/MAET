@@ -52,7 +52,7 @@ function Landing() {
             <a href="#paper" className="hover:text-foreground">Paper trading</a>
             <a href="#lab" className="hover:text-foreground">Strategy lab</a>
           </nav>
-          <a href={SOURCE_URL} target="_blank" rel="noreferrer" className="ml-auto hidden items-center gap-2 text-xs text-muted-foreground hover:text-foreground sm:flex"><Github className="h-4 w-4" /> Source</a>
+          <a href={SOURCE_URL} target="_blank" rel="noreferrer" className="ml-auto hidden items-center gap-2 text-xs text-muted-foreground hover:text-foreground sm:flex"><Github aria-hidden="true" className="h-4 w-4" /> Source</a>
           <Link to="/terminal" className={`${primaryLink} ml-auto px-3 py-2 text-xs sm:ml-0`}>
             <span className="sm:hidden">Terminal</span><span className="hidden sm:inline">Open terminal</span><ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
           </Link>
@@ -106,7 +106,7 @@ function Landing() {
                 const quote = indices.quoteMap.get(symbol);
                 return <div key={symbol} className="bg-background px-4 py-4" data-testid="landing-index">
                   <h3 className="text-[10px] tracking-widest text-muted-foreground">{INDEX_NAMES[index]}</h3>
-                  <p className="mt-2 font-mono text-lg tabular-nums">{quote?.price.toLocaleString("en-IN", { maximumFractionDigits: 2 }) ?? "—"}</p>
+                  <p className="mt-2 font-mono text-lg tabular-nums">{quote?.price.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) ?? "—"}</p>
                   <p className={`mt-1 font-mono text-xs tabular-nums ${quote?.changePct === undefined || quote.changePct === 0 ? "text-muted-foreground" : quote.changePct > 0 ? "text-bull" : "text-bear"}`}>{formatChange(quote?.changePct)}</p>
                 </div>;
               })}
@@ -162,7 +162,7 @@ function Landing() {
             <span className="text-sm font-semibold tracking-[0.16em]">MAET</span>
             <nav aria-label="Footer" className="flex flex-wrap gap-5 text-xs text-muted-foreground">
               <a href={`${SOURCE_URL}/blob/main/docs/ARCHITECTURE.md`} target="_blank" rel="noreferrer" className="hover:text-foreground">Docs</a>
-              <Link to="/admin/data-quality" className="hover:text-foreground">Data Status</Link>
+              <Link to="/admin/data-quality" className="hover:text-foreground">Data status</Link>
               <a href={SOURCE_URL} target="_blank" rel="noreferrer" className="hover:text-foreground">Source on GitHub</a>
             </nav>
           </div>

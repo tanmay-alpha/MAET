@@ -44,7 +44,7 @@ export function WorldPanel({
             {[
               status.source,
               ...(status.browser === "fetched" ? ["fetched by your browser"] : []),
-              status.fetchedAt ? `updated ${formatIST(status.fetchedAt)} IST` : "not yet available",
+              status.fetchedAt ? `updated ${formatISTDate(status.fetchedAt)} ${formatIST(status.fetchedAt)} IST` : "not yet available",
             ].join(" · ")}
           </span>
         ))}
@@ -76,7 +76,7 @@ export function SourceWarnings({
               {status.browser === "fetching"
                 ? "Server could not reach the source; fetching from your browser"
                 : status.stale && status.fetchedAt
-                  ? `Showing data from ${formatIST(status.fetchedAt)}; source unavailable`
+                  ? `Showing data from ${formatISTDate(status.fetchedAt)} ${formatIST(status.fetchedAt)} IST; source unavailable`
                   : (status.error ?? "Source unavailable")}
             </span>
             {status.browser === "fetching" ? null : (

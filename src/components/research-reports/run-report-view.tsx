@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { MetricGrid, secondaryButton, type MetricItem } from "@/components/strategy/page-chrome";
-import { count, dateTime, decimal, percent, percentValue, rupees, signTone } from "@/components/strategy/format";
+import { count, dateTime, decimal, percent, percentValue, rupees, signedPercent, signTone } from "@/components/strategy/format";
 import { downloadText, researchReports, type CsvKind, type RunReport } from "./api";
 
 const NOT_RECORDED = "Not recorded";
@@ -67,8 +67,8 @@ export function RunReportView({ report }: { report: RunReport }) {
   const { reproducible: r } = report;
   const m = r.metrics;
   const metrics: MetricItem[] = [
-    { label: "Total return", value: percent(m.totalReturn), tone: signTone(m.totalReturn) },
-    { label: "CAGR", value: percent(m.annualizedReturn), tone: signTone(m.annualizedReturn) },
+    { label: "Total return", value: signedPercent(m.totalReturn), tone: signTone(m.totalReturn) },
+    { label: "Annualised return", value: signedPercent(m.annualizedReturn), tone: signTone(m.annualizedReturn) },
     { label: "Max drawdown", value: percent(m.maxDrawdown) },
     { label: "Sharpe", value: decimal(m.sharpe) },
     { label: "Sortino", value: decimal(m.sortino) },
@@ -81,8 +81,8 @@ export function RunReportView({ report }: { report: RunReport }) {
     { label: "Slippage", value: rupees(m.slippageCost) },
     { label: "Net profit", value: rupees(m.netProfit), tone: signTone(m.netProfit) },
     { label: "Exposure", value: percentValue(m.exposurePercent) },
-    { label: "Benchmark return", value: percent(m.benchmarkReturn), hint: m.benchmarkReturn === null ? "No benchmark series was applied" : undefined },
-    { label: "Alpha", value: percent(m.alpha) },
+    { label: "Benchmark return", value: signedPercent(m.benchmarkReturn), hint: m.benchmarkReturn === null ? "No benchmark series was applied" : undefined },
+    { label: "Alpha", value: signedPercent(m.alpha) },
   ];
   const e = r.execution;
 

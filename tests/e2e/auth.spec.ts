@@ -192,3 +192,47 @@ test("email link: a token GoTrue does not recognise is not stored", async ({ pag
   expect(await storedSessions(page)).toEqual([]);
   expect(await page.evaluate(() => window.location.href)).not.toContain("forged");
 });
+
+test("password reset: 'Forgot password?' emails a link without revealing whether the account exists", async ({ page, api }) => {
+  await page.goto("/login");
+  const form = page.getByRole("region", { name: "Account" });
+  await form.getByRole("button", { name: "Forgot password?" }).click();
+  await expect(form.getByRole("heading", { name: "Reset your password" })).toBeVisible();
+
+  await form.getByRole("textbox", { name: "Email" }).fill("someone@example.com");
+  await form.getByRole("button", { name: "Send reset link" }).click();
+
+  await expect(form.getByRole("status")).toContainText("If someone@example.com has an account, we sent it a link");
+  const recover = api.authRequests.find(({ url }) => url.pathname === "/auth/v1/recover");
+  expect(recover?.body).toEqual({ email: "someone@example.com" });
+  expect(recover?.url.searchParams.get("redirect_to")).toMatch(/\/login$/);
+  await form.getByRole("button", { name: "Back to sign in" }).click();
+  await expect(form.getByRole("heading", { name: "Sign in" })).toBeVisible();
+});
+
+test("password reset: the emailed link asks for a new password and saves it", async ({ page, api }) => {
+  const fragment = new URLSearchParams({ access_token: ACCESS_TOKEN, refresh_token: REFRESH_TOKEN, expires_in: "3600", token_type: "bearer", type: "recovery" });
+  await page.goto(`/login#${fragment}`);
+
+  const form = page.getByRole("region", { name: "Account" });
+  await expect(form.getByRole("heading", { name: "Set a new password" })).toBeVisible();
+  expect(await page.evaluate(() => window.location.href)).not.toContain("access_token");
+
+  await form.getByLabel("New password", { exact: true }).fill("a-new-passw0rd");
+  await form.getByLabel("Confirm new password").fill("something-else");
+  await form.getByRole("button", { name: "Save new password" }).click();
+  await expect(form.getByRole("alert")).toHaveText("The two passwords do not match.");
+
+  await form.getByLabel("New password", { exact: true }).fill(E2E_PASSWORD);
+  await form.getByLabel("Confirm new password").fill(E2E_PASSWORD);
+  await form.getByRole("button", { name: "Save new password" }).click();
+  await expect(form.getByRole("alert")).toHaveText("Choose a password different from your current one.");
+
+  await form.getByLabel("New password", { exact: true }).fill("a-new-passw0rd");
+  await form.getByLabel("Confirm new password").fill("a-new-passw0rd");
+  await form.getByRole("button", { name: "Save new password" }).click();
+  await expect(form.getByRole("heading", { name: "Password updated" })).toBeVisible();
+  const update = api.authRequests.filter(({ method, url }) => method === "PUT" && url.pathname === "/auth/v1/user").at(-1);
+  expect(update?.body).toEqual({ password: "a-new-passw0rd" });
+  expect(update?.headers.authorization).toBe(`Bearer ${ACCESS_TOKEN}`);
+});

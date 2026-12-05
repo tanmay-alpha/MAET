@@ -31,6 +31,7 @@ const ERROR_CODE_MESSAGES: Record<string, string> = {
   over_email_send_rate_limit: RATE_LIMITED_MESSAGE,
   signup_disabled: "New accounts cannot be created on this deployment.",
   email_provider_disabled: "Email sign-in is disabled on this deployment.",
+  same_password: "Choose a password different from your current one.",
 };
 
 /**
@@ -108,6 +109,40 @@ export async function signUpWithPassword(email: string, password: string): Promi
   return { status: "confirmation-required", email: address };
 }
 
+export type PasswordResetResult = { ok: true } | { ok: false; message: string };
+
+/**
+ * Emails a password-reset link. GoTrue answers 200 whether or not the address has an
+ * account, so the caller must not reveal which. The link returns to /login, where the
+ * recovery session it carries lets the user choose a new password.
+ */
+export async function requestPasswordReset(email: string): Promise<PasswordResetResult> {
+  const origin = typeof window === "undefined" ? undefined : window.location?.origin;
+  const path = origin ? `recover?redirect_to=${encodeURIComponent(`${origin}/login`)}` : "recover";
+  const response = await postGoTrue(path, { email: email.trim() });
+  return response.ok ? { ok: true } : response;
+}
+
+/** Sets a new password for the signed-in user (e.g. the session from a reset link). */
+export async function updatePassword(password: string): Promise<PasswordResetResult> {
+  const config = supabaseAuthConfig();
+  if (!config) return { ok: false, message: SIGN_IN_NOT_CONFIGURED_MESSAGE };
+  const accessToken = await getCurrentAccessToken();
+  if (!accessToken) return { ok: false, message: "Your reset link has expired. Request a new one." };
+  let res: Response;
+  try {
+    res = await fetch(`${config.url}/auth/v1/user`, {
+      method: "PUT",
+      headers: { apikey: config.anonKey, authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
+      body: JSON.stringify({ password }),
+    });
+  } catch {
+    return { ok: false, message: UNREACHABLE_MESSAGE };
+  }
+  if (res.ok) return { ok: true };
+  return { ok: false, message: goTrueErrorMessage(res.status, await res.json().catch(() => null)) };
+}
+
 /** How long sign-out waits for a token refresh before revoking with the token it has. */
 const SIGN_OUT_REFRESH_TIMEOUT_MS = 5_000;
 
@@ -141,7 +176,12 @@ export async function signOut(): Promise<void> {
   }
 }
 
-export type AuthRedirectOutcome = { kind: "none" } | { kind: "signed-in" } | { kind: "error"; message: string };
+export type AuthRedirectOutcome =
+  | { kind: "none" }
+  | { kind: "signed-in" }
+  /** A password-reset link: the user is signed in and should now choose a new password. */
+  | { kind: "password-recovery" }
+  | { kind: "error"; message: string };
 
 /**
  * Completes an email-link sign-in (sign-up confirmation, magic link, …): Supabase redirects
@@ -181,7 +221,7 @@ export async function consumeAuthRedirect(replaceUrl: (pathAndSearch: string) =>
     expires_in: fragment.expiresIn,
     user: user as GoTrueSession["user"],
   });
-  return { kind: "signed-in" };
+  return fragment.type === "recovery" ? { kind: "password-recovery" } : { kind: "signed-in" };
 }
 
 /** /login, returning to `path` (a same-origin path) after signing in. */

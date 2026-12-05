@@ -97,7 +97,7 @@ function Trigger({
       )}
       {mutation.isSuccess && (
         <>
-          <p role="status" className="mt-1 text-xs text-bull">{label} finished: {mutation.data.status}.</p>
+          <p role="status" className={`mt-1 text-xs ${STATUS_CLASS[mutation.data.status]}`}>{label} finished: {mutation.data.status}.</p>
           <RunRow run={mutation.data} />
         </>
       )}

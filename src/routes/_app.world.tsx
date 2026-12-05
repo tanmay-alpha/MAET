@@ -33,12 +33,14 @@ export const Route = createFileRoute("/_app/world")({
   component: WorldMonitor,
 });
 
+const FEED_LABEL = { events: "Natural events", news: "World news", macro: "Macro data" } as const;
+
 async function fetchWorld<T>(
   endpoint: "events" | "news" | "macro",
   signal: AbortSignal,
 ): Promise<T> {
   const response = await fetch(apiUrl(`/api/world/${endpoint}`), { signal });
-  if (!response.ok) throw new Error(`World ${endpoint} unavailable (${response.status})`);
+  if (!response.ok) throw new Error(`${FEED_LABEL[endpoint]} could not be loaded right now.`);
   return response.json() as Promise<T>;
 }
 

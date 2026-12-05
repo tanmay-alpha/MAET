@@ -3,6 +3,8 @@ import {
   SIGN_IN_NOT_CONFIGURED_MESSAGE,
   clearQueriesOnSessionChange,
   consumeAuthRedirect,
+  requestPasswordReset,
+  updatePassword,
   goTrueErrorMessage,
   safeRedirectPath,
   signInWithPassword,
@@ -264,11 +266,50 @@ describe("Supabase email + password auth", () => {
       expect(calls).toHaveLength(0);
     });
 
+    test("a password-reset link signs in and asks for a new password", async () => {
+      landOn("/login#access_token=reset-access&refresh_token=reset-refresh&expires_in=3600&token_type=bearer&type=recovery");
+      respond = () => json(200, { id: "user-3", email: "forgot@example.com", aud: "authenticated" });
+      expect(await consumeAuthRedirect(replaceUrl)).toEqual({ kind: "password-recovery" });
+      expect(replaced).toEqual(["/login"]);
+      expect(storedSessionIdentity()).toBe("user-3");
+    });
+
     test("an ordinary anchor is left in place", async () => {
       landOn("/#paper");
       expect(await consumeAuthRedirect(replaceUrl)).toEqual({ kind: "none" });
       expect(replaced).toEqual([]);
       expect(calls).toHaveLength(0);
+    });
+  });
+
+  describe("password reset", () => {
+    test("requests a reset email that returns to /login on this origin", async () => {
+      Object.assign(window, { location: { origin: "https://maet.example" } });
+      respond = () => json(200, {});
+      expect(await requestPasswordReset("  forgot@example.com ")).toEqual({ ok: true });
+      expect(calls[0]!.url).toBe(`${SUPABASE_URL}/auth/v1/recover?redirect_to=${encodeURIComponent("https://maet.example/login")}`);
+      expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({ email: "forgot@example.com" });
+    });
+
+    test("a rate-limited reset request explains what to do", async () => {
+      respond = () => json(429, { code: 429, error_code: "over_email_send_rate_limit", msg: "email rate limit exceeded" });
+      expect(await requestPasswordReset("forgot@example.com")).toEqual({ ok: false, message: "Too many attempts. Wait a minute and try again." });
+    });
+
+    test("sets the new password with the reset session's token", async () => {
+      storeSession({ ...goTrueSession("forgot@example.com"), access_token: "reset-access", expires_at: Math.floor(Date.now() / 1000) + 3600 });
+      respond = () => json(200, { id: "user-1" });
+      expect(await updatePassword("n3w-passw0rd")).toEqual({ ok: true });
+      expect(calls[0]!.url).toBe(`${SUPABASE_URL}/auth/v1/user`);
+      expect(calls[0]!.init?.method).toBe("PUT");
+      expect((calls[0]!.init?.headers as Record<string, string>).authorization).toBe("Bearer reset-access");
+      expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({ password: "n3w-passw0rd" });
+    });
+
+    test("reusing the old password is reported plainly", async () => {
+      storeSession({ ...goTrueSession(), expires_at: Math.floor(Date.now() / 1000) + 3600 });
+      respond = () => json(422, { code: 422, error_code: "same_password", msg: "New password should be different from the old password." });
+      expect(await updatePassword("hunter22")).toEqual({ ok: false, message: "Choose a password different from your current one." });
     });
   });
 });

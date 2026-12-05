@@ -113,7 +113,7 @@ function ChartPage() {
   const [showShortcutsHelp, setShowShortcutsHelp] = useState(false);
   const [layoutPanel, setLayoutPanel] = useState<"save" | "load" | null>(null);
   const [layoutName, setLayoutName] = useState("");
-  const [layoutMessage, setLayoutMessage] = useState<string | null>(null);
+  const [layoutMessage, setLayoutMessage] = useState<{ kind: "error" | "success"; text: string } | null>(null);
 
   // The persisted layout is the single source of truth for the chart's view settings.
   const {
@@ -210,12 +210,12 @@ function ChartPage() {
     const name = layoutName.trim();
     if (!name) return;
     if (!saveNamedLayout(name, chartState)) {
-      setLayoutMessage("Could not save the layout: browser storage is unavailable or full.");
+      setLayoutMessage({ kind: "error", text: "Could not save the layout: browser storage is unavailable or full." });
       return;
     }
     setLayoutName("");
     setLayoutPanel(null);
-    setLayoutMessage(`Layout "${name}" saved.`);
+    setLayoutMessage({ kind: "success", text: `Layout "${name}" saved.` });
   };
 
   const handleLoadLayout = (name: string) => {
@@ -223,7 +223,7 @@ function ChartPage() {
     if (!saved) return;
     setChartState(saved.chartState ?? DEFAULT_CHART_STATE);
     setLayoutPanel(null);
-    setLayoutMessage(`Layout "${name}" loaded.`);
+    setLayoutMessage({ kind: "success", text: `Layout "${name}" loaded.` });
   };
 
   const toggleLayoutPanel = (panel: "save" | "load") => {
@@ -235,7 +235,7 @@ function ChartPage() {
     const file = event.target.files?.[0];
     if (file) {
       void importLayout(file).then((ok) => {
-        setLayoutMessage(ok ? "Layout imported." : "That file is not a MAET layout export.");
+        setLayoutMessage(ok ? { kind: "success", text: "Layout imported." } : { kind: "error", text: "That file is not a MAET layout export." });
       });
     }
     // Reset the file input value so the same file can be selected again
@@ -314,7 +314,11 @@ function ChartPage() {
       {activeBacktestRunId && (
         <div className="flex items-center justify-between gap-3 border-b border-border bg-panel px-3 py-1.5 text-xs lg:px-5">
           <span>
-            {tradeMarkers.length} trade markers from backtest run{" "}
+            {backtestRunQuery.isLoading
+              ? "Loading trade markers from backtest run "
+              : backtestRunQuery.isError
+                ? "Couldn't load trade markers from backtest run "
+                : `${tradeMarkers.length} trade marker${tradeMarkers.length === 1 ? "" : "s"} from backtest run `}
             <code className="font-mono text-[11px] text-muted-foreground">{activeBacktestRunId.slice(0, 8)}</code>
           </span>
           <button
@@ -338,6 +342,7 @@ function ChartPage() {
                 key={key}
                 type="button"
                 onClick={() => isTimeframeKey(key) && setSelectedTF(key)}
+                aria-pressed={selectedTF === key}
                 className={`shrink-0 whitespace-nowrap rounded px-2.5 py-1 text-xs ${
                   selectedTF === key
                     ? "bg-primary text-primary-foreground"
@@ -356,6 +361,7 @@ function ChartPage() {
                 key={type}
                 type="button"
                 onClick={() => updateLayout({ chartType: type })}
+                aria-pressed={selectedChartType === type}
                 className={`rounded p-1.5 ${
                   selectedChartType === type
                     ? "bg-primary text-primary-foreground"
@@ -425,11 +431,14 @@ function ChartPage() {
             </div>
 
             {candleQuery.isLoading ? (
-              <p className="px-3 py-16 text-center text-xs text-muted-foreground lg:px-5">Loading {tf.label.toLowerCase()} candles…</p>
+              <p role="status" className="px-3 py-16 text-center text-xs text-muted-foreground lg:px-5">Loading {tf.label.toLowerCase()} candles…</p>
             ) : candleQuery.isError ? (
-              <p role="status" className="px-3 py-16 text-center text-xs text-muted-foreground lg:px-5">
-                Candles for {symbol} are unavailable right now. Try another period or refresh.
-              </p>
+              <div role="alert" className="px-3 py-16 text-center text-xs text-muted-foreground lg:px-5">
+                <p>Candles for {symbol} are unavailable right now. Try another period, or try again.</p>
+                <button type="button" onClick={() => void candleQuery.refetch()} disabled={candleQuery.isFetching} className="mt-3 rounded border border-border px-3 py-1.5 text-foreground hover:bg-accent disabled:opacity-50">
+                  {candleQuery.isFetching ? "Retrying…" : "Try again"}
+                </button>
+              </div>
             ) : candles.length === 0 ? (
               <p className="px-3 py-16 text-center text-xs text-muted-foreground lg:px-5">No {tf.label.toLowerCase()} history for {symbol}.</p>
             ) : (
@@ -570,8 +579,8 @@ function ChartPage() {
                 )
               )}
               {layoutMessage && (
-                <p role="status" className="mt-2 text-xs text-muted-foreground">
-                  {layoutMessage}
+                <p role="status" className={`mt-2 text-xs ${layoutMessage.kind === "error" ? "text-bear" : "text-muted-foreground"}`}>
+                  {layoutMessage.text}
                 </p>
               )}
               <div className="mt-1.5 grid grid-cols-2 gap-1.5">

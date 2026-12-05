@@ -4,7 +4,7 @@ import { trpc } from "@/lib/trpc";
 import { useSignedIn } from "@/hooks/use-signed-in";
 import { SignedOutNotice } from "@/components/common/signed-out-notice";
 import { EmptyLine, ErrorLine, PageHeader, primaryButton, secondaryButton } from "@/components/strategy/page-chrome";
-import { count, dateTime, rupees, shortDate, signTone } from "@/components/strategy/format";
+import { count, dateTime, rupees, shortDate, signedPercent, signTone } from "@/components/strategy/format";
 
 export const Route = createFileRoute("/_app/replay")({
   head: () => ({ meta: [{ title: "Bar Replay — MAET Strategy Lab" }] }),
@@ -41,7 +41,7 @@ function ReplayPage() {
   const [endOfData, setEndOfData] = useState(false);
 
   const signedIn = useSignedIn();
-  const { data: sessions, error: listError, refetch: refetchSessions } = trpc.strategyReplay.list.useQuery(undefined, { enabled: signedIn });
+  const { data: sessions, isLoading: sessionsLoading, error: listError, refetch: refetchSessions } = trpc.strategyReplay.list.useQuery(undefined, { enabled: signedIn });
 
   const createMutation = trpc.strategyReplay.create.useMutation({
     onSuccess: (data: { session: ReplaySession }) => {
@@ -56,6 +56,8 @@ function ReplayPage() {
     onSuccess: () => { setActiveSessionId(null); refetchSessions(); },
   });
   const actionError = createMutation.error ?? stepMutation.error ?? resetMutation.error ?? closeMutation.error;
+  // One replay action at a time: stepping while a reset or close is in flight would act on a stale session.
+  const sessionBusy = stepMutation.isPending || resetMutation.isPending || closeMutation.isPending;
 
   const { data: stateData, error: stateError, refetch: refetchState } = trpc.strategyReplay.getState.useQuery(
     { sessionId: activeSessionId! },
@@ -96,9 +98,15 @@ function ReplayPage() {
         actions={
           activeSessionId && (
             <>
-              <button type="button" onClick={handleStep} disabled={stepMutation.isPending || endOfData} className={primaryButton}>Next bar</button>
-              <button type="button" onClick={handleReset} disabled={resetMutation.isPending} className={secondaryButton}>Reset</button>
-              <button type="button" onClick={() => closeMutation.mutate({ sessionId: activeSessionId })} className={secondaryButton}>Close session</button>
+              <button type="button" onClick={handleStep} disabled={sessionBusy || endOfData} className={primaryButton}>
+                {stepMutation.isPending ? "Revealing…" : "Next bar"}
+              </button>
+              <button type="button" onClick={handleReset} disabled={sessionBusy} className={secondaryButton}>
+                {resetMutation.isPending ? "Resetting…" : "Reset"}
+              </button>
+              <button type="button" onClick={() => closeMutation.mutate({ sessionId: activeSessionId })} disabled={sessionBusy} className={secondaryButton}>
+                {closeMutation.isPending ? "Closing…" : "Close session"}
+              </button>
             </>
           )
         }
@@ -158,6 +166,7 @@ function ReplayPage() {
           )}
 
           {listError && <ErrorLine title="Could not load sessions" error={listError} />}
+          {signedIn && sessionsLoading && !activeSessionId && <p className="text-xs text-muted-foreground">Loading open sessions…</p>}
           {openSessions.length > 0 && !activeSessionId && (
             <section>
               <h2 className="mb-1 text-xs font-medium text-muted-foreground">Open sessions</h2>
@@ -181,8 +190,8 @@ function ReplayPage() {
           {endOfData && <p className="text-xs text-muted-foreground">End of stored data: no later {session?.timeframe ?? ""} candle for {session?.symbol ?? "this symbol"}.</p>}
           {!activeSessionId ? (
             signedIn && <EmptyLine>Start a session or open one to reveal bars.</EmptyLine>
-          ) : bars.length === 0 ? (
-            <EmptyLine>{stateData ? "No bars revealed yet. Press Next bar." : "Loading session…"}</EmptyLine>
+          ) : stateError ? null : bars.length === 0 ? (
+            <EmptyLine>{stateData ? "No bars revealed yet. Press “Next bar” to reveal the first one." : "Loading session…"}</EmptyLine>
           ) : (
             <BarTable bars={bars} intraday={(session?.timeframe ?? "1d") !== "1d"} />
           )}
@@ -229,7 +238,7 @@ function BarTable({ bars, intraday }: { bars: ReplayBar[]; intraday: boolean }) 
                 <td className="px-3 py-1.5 text-right">{price(bar.low)}</td>
                 <td className={`px-3 py-1.5 text-right ${bar.close >= bar.open ? "text-bull" : "text-bear"}`}>{price(bar.close)}</td>
                 <td className={`px-3 py-1.5 text-right ${signTone(change)}`}>
-                  {change === null ? "—" : `${change > 0 ? "+" : ""}${(change * 100).toFixed(2)}%`}
+                  {signedPercent(change)}
                 </td>
                 <td className="px-3 py-1.5 text-right text-muted-foreground">{count(bar.volume)}</td>
               </tr>

@@ -1,5 +1,13 @@
 import { describe, test, expect, beforeEach, afterEach, mock } from "bun:test";
-import { trpc, AuthenticationError, retryUnlessUnauthenticated } from "./trpc";
+import {
+  trpc,
+  AuthenticationError,
+  retryUnlessUnauthenticated,
+  TrpcRequestError,
+  REQUEST_FAILED_MESSAGE,
+  SERVICE_UNAVAILABLE_MESSAGE,
+  UNSUPPORTED_REQUEST_MESSAGE,
+} from "./trpc";
 
 describe("Authenticated tRPC Client", () => {
   const originalFetch = globalThis.fetch;
@@ -57,6 +65,37 @@ describe("Authenticated tRPC Client", () => {
     ) as unknown as typeof fetch;
 
     await expect(trpc.paperTrading.getState.query()).rejects.toThrow(AuthenticationError);
+  });
+
+  test("shows users plain language for internal failures and keeps the server text in detail", async () => {
+    window.localStorage.removeItem("supabase.auth.token");
+    const respond = (status: number, message: string, code: string) => {
+      globalThis.fetch = mock(async () =>
+        new Response(JSON.stringify({ error: { message, data: { code } } }), { status }),
+      ) as unknown as typeof fetch;
+    };
+    const failure = () => trpc.paperTrading.getState.query().then(() => { throw new Error("expected a failure"); }, (err: unknown) => err as TrpcRequestError);
+
+    respond(404, 'No "query"-procedure on path "paperTrading.getState"', "NOT_FOUND");
+    let err = await failure();
+    expect(err.message).toBe(UNSUPPORTED_REQUEST_MESSAGE);
+    expect(err.detail).toContain("procedure on path");
+
+    respond(500, "relation \"paper_accounts\" does not exist", "INTERNAL_SERVER_ERROR");
+    err = await failure();
+    expect(err.message).toBe(REQUEST_FAILED_MESSAGE);
+    expect(err.code).toBe("INTERNAL_SERVER_ERROR");
+
+    respond(503, "Database unavailable", "SERVICE_UNAVAILABLE");
+    expect((await failure()).message).toBe(SERVICE_UNAVAILABLE_MESSAGE);
+
+    globalThis.fetch = mock(async () => new Response("<html>Bad Gateway</html>", { status: 502, statusText: "Bad Gateway" })) as unknown as typeof fetch;
+    err = await failure();
+    expect(err.message).toBe(SERVICE_UNAVAILABLE_MESSAGE);
+    expect(err.detail).toContain("502");
+
+    respond(400, "Quantity must be a positive whole number", "BAD_REQUEST");
+    expect((await failure()).message).toBe("Quantity must be a positive whole number");
   });
 
   test("queries are not retried after the server rejects the session", () => {

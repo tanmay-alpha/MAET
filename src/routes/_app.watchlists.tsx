@@ -84,7 +84,7 @@ function GuestWatchlist() {
         <h2 id="guest-watchlist" className="text-sm font-semibold">
           Guest watchlist
         </h2>
-        <span className="text-[11px] text-muted-foreground">Saved in this browser · {items.length} symbols</span>
+        <span className="text-[11px] text-muted-foreground">Saved in this browser · {items.length} {items.length === 1 ? "symbol" : "symbols"}</span>
         {batches[0] && (
           <span className="ml-auto">
             <QuoteSource items={batches[0]} />
@@ -95,7 +95,7 @@ function GuestWatchlist() {
         <CompanySearchInput placeholder="Add a symbol or company" onSelect={(company) => void addItem({ symbol: company.symbol, name: company.name })} />
       </div>
       {items.length === 0 ? (
-        <p className="px-3 py-4 text-xs text-muted-foreground">The guest watchlist is empty.</p>
+        <p className="px-3 py-4 text-xs text-muted-foreground">The guest watchlist is empty. Search above to add a symbol or company.</p>
       ) : (
         <table className="w-full text-left text-xs">
           <thead className="border-b border-border text-[10px] uppercase text-muted-foreground">

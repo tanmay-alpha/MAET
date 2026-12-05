@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { EmptyLine, ErrorLine, PageHeader, primaryButton, secondaryButton } from "@/components/strategy/page-chrome";
-import { count, decimal, percent, shortDate, signTone } from "@/components/strategy/format";
+import { count, decimal, percent, shortDate, signedPercent, signTone } from "@/components/strategy/format";
 import { SignedOutNotice } from "@/components/common/signed-out-notice";
 import { useSignedIn } from "@/hooks/use-signed-in";
 import { researchReports } from "@/components/research-reports/api";
@@ -33,7 +33,7 @@ function RunReportsPage() {
                   Compare {selected.length} runs
                 </Link>
               ) : (
-                <button type="button" disabled className={primaryButton}>Compare (select {MIN_COMPARE_RUNS}-{MAX_COMPARE_RUNS})</button>
+                <button type="button" disabled className={primaryButton}>Compare (select {MIN_COMPARE_RUNS}–{MAX_COMPARE_RUNS})</button>
               )}
             </>
           )
@@ -47,7 +47,7 @@ function RunReportsPage() {
         ) : isLoading ? (
           <EmptyLine>Loading runs…</EmptyLine>
         ) : runs.length === 0 ? (
-          <EmptyLine>No completed backtests yet. Run one from a strategy's Research page.</EmptyLine>
+          <EmptyLine>No completed backtests yet. Run one from a strategy's Research page in the Strategy Lab.</EmptyLine>
         ) : (
           <div className="overflow-x-auto rounded border border-border">
             <table className="w-full whitespace-nowrap text-xs">
@@ -59,7 +59,7 @@ function RunReportsPage() {
                   <th scope="col" className="px-3 py-1.5 text-left font-medium">Symbol</th>
                   <th scope="col" className="px-3 py-1.5 text-left font-medium">Window</th>
                   <th scope="col" className="px-3 py-1.5 text-right font-medium">Return</th>
-                  <th scope="col" className="px-3 py-1.5 text-right font-medium">Max DD</th>
+                  <th scope="col" className="px-3 py-1.5 text-right font-medium">Max drawdown</th>
                   <th scope="col" className="px-3 py-1.5 text-right font-medium">Sharpe</th>
                   <th scope="col" className="px-3 py-1.5 text-right font-medium">Trades</th>
                   <th scope="col" className="px-3 py-1.5 text-left font-medium">Completed</th>
@@ -87,7 +87,7 @@ function RunReportsPage() {
                       </td>
                       <td className="px-3 py-1.5">{run.symbolOrUniverse} · {run.timeframe}</td>
                       <td className="px-3 py-1.5">{shortDate(run.fromDate)} – {shortDate(run.toDate)}</td>
-                      <td className={`px-3 py-1.5 text-right font-mono ${signTone(run.totalReturn)}`}>{percent(run.totalReturn)}</td>
+                      <td className={`px-3 py-1.5 text-right font-mono ${signTone(run.totalReturn)}`}>{signedPercent(run.totalReturn)}</td>
                       <td className="px-3 py-1.5 text-right font-mono">{percent(run.maxDrawdown)}</td>
                       <td className="px-3 py-1.5 text-right font-mono">{decimal(run.sharpe)}</td>
                       <td className="px-3 py-1.5 text-right font-mono">{count(run.tradeCount)}</td>

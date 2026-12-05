@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { count, decimal, percent, signTone } from "@/components/strategy/format";
+import { count, decimal, percent, signedPercent, signTone } from "@/components/strategy/format";
 import { ComparisonChart, RunSwatch } from "./comparison-chart";
 import type { RunComparison } from "./api";
 
@@ -75,8 +75,8 @@ export function ComparisonView({ comparison }: { comparison: RunComparison }) {
             <tr>
               <th scope="col" className="px-3 py-1.5 text-left font-medium">Run</th>
               <th scope="col" className="px-3 py-1.5 text-right font-medium">Return</th>
-              <th scope="col" className="px-3 py-1.5 text-right font-medium">CAGR</th>
-              <th scope="col" className="px-3 py-1.5 text-right font-medium">Max DD</th>
+              <th scope="col" className="px-3 py-1.5 text-right font-medium">Annualised</th>
+              <th scope="col" className="px-3 py-1.5 text-right font-medium">Max drawdown</th>
               <th scope="col" className="px-3 py-1.5 text-right font-medium">Sharpe</th>
               <th scope="col" className="px-3 py-1.5 text-right font-medium"><abbr title={TURNOVER_HINT}>Turnover</abbr></th>
               <th scope="col" className="px-3 py-1.5 text-right font-medium"><abbr title={COST_DRAG_HINT}>Cost drag</abbr></th>
@@ -96,8 +96,8 @@ export function ComparisonView({ comparison }: { comparison: RunComparison }) {
                       <Link to="/research/reports/$jobId" params={{ jobId: run.jobId }} className="text-primary hover:underline">{run.label}</Link>
                     </span>
                   </th>
-                  <td className={`px-3 py-1.5 text-right ${signTone(m.totalReturn)}`}>{percent(m.totalReturn)}</td>
-                  <td className={`px-3 py-1.5 text-right ${signTone(m.cagr)}`}>{percent(m.cagr)}</td>
+                  <td className={`px-3 py-1.5 text-right ${signTone(m.totalReturn)}`}>{signedPercent(m.totalReturn)}</td>
+                  <td className={`px-3 py-1.5 text-right ${signTone(m.cagr)}`}>{signedPercent(m.cagr)}</td>
                   <td className="px-3 py-1.5 text-right">{percent(m.maxDrawdown)}</td>
                   <td className="px-3 py-1.5 text-right">{decimal(m.sharpe)}</td>
                   <td className="px-3 py-1.5 text-right">{m.turnover === null ? "—" : `${decimal(m.turnover)}×`}</td>

@@ -8,7 +8,7 @@ import { SweepSelectionView } from "@/components/strategy/sweep-selection-view";
 import { WalkForwardView } from "@/components/strategy/walk-forward-view";
 import { EquityLine } from "@/components/strategy/equity-line";
 import { EmptyLine, ErrorLine, MetricGrid, PageHeader, primaryButton, ViewSwitch, type MetricItem } from "@/components/strategy/page-chrome";
-import { count, dateTime, decimal, percent, percentValue, rupees, shortDate, signTone, toNumber } from "@/components/strategy/format";
+import { count, dateTime, decimal, percent, rupees, shortDate, signedPercent, signedPercentValue, signTone, toNumber } from "@/components/strategy/format";
 import type { BacktestTradeRow, EquityPointRow, PerformanceSnapshotRow } from "@/components/strategy/backtest-rows";
 import { SignedOutNotice } from "@/components/common/signed-out-notice";
 import { useSignedIn } from "@/hooks/use-signed-in";
@@ -49,7 +49,7 @@ function StrategyBacktestsPage() {
   const selectedId = search.job ?? null;
   const [dialogKind, setDialogKind] = useState<JobKind | null>(null);
 
-  const { data: stratData, error: strategyError } = trpc.strategyDefinitions.get.useQuery({ strategyId }, { enabled: signedIn });
+  const { data: stratData, isLoading: strategyLoading, error: strategyError } = trpc.strategyDefinitions.get.useQuery({ strategyId }, { enabled: signedIn });
   const versions: Array<{ id: string; versionNumber: number; definition: unknown }> = stratData?.versions ?? [];
   const strategyName: string | undefined = stratData?.strategy?.name;
 
@@ -86,7 +86,7 @@ function StrategyBacktestsPage() {
         <>
           {strategyError && <div className="px-4 pt-3"><ErrorLine title="Could not load the strategy" error={strategyError} /></div>}
           {tab === "backtests" && (
-            <BacktestsTab versionIds={versions.map((v) => v.id)} selectedJobId={selectedId} onSelect={(id) => select("backtests", id)} />
+            <BacktestsTab versionIds={versions.map((v) => v.id)} versionsLoading={strategyLoading} selectedJobId={selectedId} onSelect={(id) => select("backtests", id)} />
           )}
           {tab === "sweeps" && <SweepsTab strategyId={strategyId} selectedId={selectedId} onSelect={(id) => select("sweeps", id)} />}
           {tab === "walk-forward" && (
@@ -122,23 +122,24 @@ const STATUS_LABEL: Record<string, { text: string; tone: string }> = {
   CANCELLED: { text: "Cancelled", tone: "text-muted-foreground/60" },
 };
 
-function JobListLayout({ list, detail, empty, error, onRefresh }: {
+function JobListLayout({ list, detail, empty, error, loading, onRefresh }: {
   list: ReactNode[];
   detail: ReactNode;
   empty: string;
   error: Error | null;
+  loading: boolean;
   onRefresh: () => void;
 }) {
   return (
     <div className="flex flex-col md:min-h-0 md:flex-1 md:flex-row">
       <div className="shrink-0 border-b border-border md:w-72 md:overflow-y-auto md:border-b-0 md:border-r">
         <div className="flex items-center justify-between border-b border-border px-3 py-1.5 text-[11px] text-muted-foreground">
-          <span>{list.length} run{list.length === 1 ? "" : "s"}</span>
+          <span>{loading ? "Loading runs…" : `${list.length} run${list.length === 1 ? "" : "s"}`}</span>
           <button type="button" onClick={onRefresh} className="hover:text-foreground">Refresh</button>
         </div>
         {error ? (
           <div className="p-3"><ErrorLine title="Could not load runs" error={error} /></div>
-        ) : list.length === 0 ? (
+        ) : loading ? null : list.length === 0 ? (
           <EmptyLine>{empty}</EmptyLine>
         ) : (
           <ul className="max-h-64 divide-y divide-border overflow-y-auto md:max-h-none">{list}</ul>
@@ -149,7 +150,7 @@ function JobListLayout({ list, detail, empty, error, onRefresh }: {
   );
 }
 
-function JobRow({ selected, onClick, status, title, when, meta, progress, onCancel }: {
+function JobRow({ selected, onClick, status, title, when, meta, progress, onCancel, cancelling }: {
   selected: boolean;
   onClick: () => void;
   status: string;
@@ -158,8 +159,10 @@ function JobRow({ selected, onClick, status, title, when, meta, progress, onCanc
   meta: string;
   progress?: number;
   onCancel?: () => void;
+  /** A cancel request for this run is in flight. */
+  cancelling?: boolean;
 }) {
-  const label = STATUS_LABEL[status] ?? { text: status.toLowerCase(), tone: "text-muted-foreground" };
+  const label = STATUS_LABEL[status] ?? { text: status.charAt(0) + status.slice(1).toLowerCase(), tone: "text-muted-foreground" };
   return (
     <li className={selected ? "bg-accent" : "hover:bg-accent/40"}>
       <button type="button" onClick={onClick} aria-current={selected} className="w-full px-3 py-2 text-left">
@@ -176,8 +179,13 @@ function JobRow({ selected, onClick, status, title, when, meta, progress, onCanc
         </span>
       </button>
       {onCancel && (
-        <button type="button" onClick={onCancel} className="px-3 pb-2 text-[11px] text-muted-foreground hover:text-bear">
-          Cancel
+        <button
+          type="button"
+          onClick={onCancel}
+          disabled={cancelling}
+          className="px-3 pb-2 text-[11px] text-muted-foreground hover:text-bear disabled:opacity-50 disabled:hover:text-muted-foreground"
+        >
+          {cancelling ? "Cancelling…" : "Cancel"}
         </button>
       )}
     </li>
@@ -198,12 +206,14 @@ function CancelError({ error }: { error: Error | null }) {
 // Backtests
 // ============================================================
 
-function BacktestsTab({ versionIds, selectedJobId, onSelect }: {
+function BacktestsTab({ versionIds, versionsLoading, selectedJobId, onSelect }: {
   versionIds: string[];
+  /** The strategy's versions are still loading, so no job can be matched to it yet. */
+  versionsLoading: boolean;
   selectedJobId: string | null;
   onSelect: (id: string) => void;
 }) {
-  const { data: jobsData, error, refetch } = trpc.strategyBacktests.listJobs.useQuery(
+  const { data: jobsData, isLoading, error, refetch } = trpc.strategyBacktests.listJobs.useQuery(
     { limit: 50 },
     { refetchInterval: (query: { state: { data?: { jobs: BacktestJobView[] } } }) => jobPollInterval((query.state.data?.jobs ?? []).map((j) => j.status)) },
   );
@@ -213,8 +223,8 @@ function BacktestsTab({ versionIds, selectedJobId, onSelect }: {
   const completed = selected?.status === "COMPLETED";
 
   const { data: perfData, error: perfError } = trpc.strategyBacktests.getPerformance.useQuery({ jobId: selectedJobId! }, { enabled: completed });
-  const { data: tradesData } = trpc.strategyBacktests.getTrades.useQuery({ jobId: selectedJobId! }, { enabled: completed });
-  const { data: equityData } = trpc.strategyBacktests.getEquityCurve.useQuery({ jobId: selectedJobId! }, { enabled: completed });
+  const { data: tradesData, error: tradesError } = trpc.strategyBacktests.getTrades.useQuery({ jobId: selectedJobId! }, { enabled: completed });
+  const { data: equityData, error: equityError } = trpc.strategyBacktests.getEquityCurve.useQuery({ jobId: selectedJobId! }, { enabled: completed });
   const cancelMutation = trpc.strategyBacktests.cancelJob.useMutation({ onSuccess: () => refetch() });
 
   let detail: ReactNode;
@@ -229,16 +239,26 @@ function BacktestsTab({ versionIds, selectedJobId, onSelect }: {
   } else if (perfError) {
     detail = <ErrorLine title="Could not load results" error={perfError} />;
   } else if (perfData?.snapshot) {
-    detail = <BacktestDetail job={selected} snapshot={perfData.snapshot} trades={tradesData?.trades ?? []} equityPoints={equityData?.points ?? []} />;
+    detail = (
+      <BacktestDetail
+        job={selected}
+        snapshot={perfData.snapshot}
+        trades={tradesData?.trades}
+        tradesError={tradesError}
+        equityPoints={equityData?.points}
+        equityError={equityError}
+      />
+    );
   } else {
-    detail = <StatusNote>{perfData ? "No stored results for this run." : "Loading…"}</StatusNote>;
+    detail = <StatusNote>{perfData ? "No stored results for this run." : "Loading results…"}</StatusNote>;
   }
 
   return (
     <JobListLayout
       onRefresh={() => refetch()}
       error={error}
-      empty="No backtests for this strategy yet."
+      loading={isLoading || versionsLoading}
+      empty="No backtests for this strategy yet. Use “New backtest” to run one."
       list={jobs.map((job) => {
         const status = backtestDisplayStatus(job);
         return (
@@ -252,6 +272,7 @@ function BacktestsTab({ versionIds, selectedJobId, onSelect }: {
             meta={job.timeframe}
             progress={job.progress}
             onCancel={isActiveJob(status) ? () => cancelMutation.mutate({ jobId: job.id }) : undefined}
+            cancelling={cancelMutation.isPending && cancelMutation.variables?.jobId === job.id}
           />
         );
       })}
@@ -260,22 +281,26 @@ function BacktestsTab({ versionIds, selectedJobId, onSelect }: {
   );
 }
 
-function BacktestDetail({ job, snapshot, trades, equityPoints }: {
+function BacktestDetail({ job, snapshot, trades, tradesError, equityPoints, equityError }: {
   job: BacktestJobView;
   snapshot: PerformanceSnapshotRow;
-  trades: BacktestTradeRow[];
-  equityPoints: EquityPointRow[];
+  /** undefined while loading. */
+  trades: BacktestTradeRow[] | undefined;
+  tradesError: Error | null;
+  /** undefined while loading. */
+  equityPoints: EquityPointRow[] | undefined;
+  equityError: Error | null;
 }) {
   const profitFactor = toNumber(snapshot.profitFactor);
   const metrics: MetricItem[] = [
-    { label: "Total return", value: percent(snapshot.totalReturn), tone: signTone(snapshot.totalReturn) },
-    { label: "Annualised return", value: percent(snapshot.annualizedReturn), tone: signTone(snapshot.annualizedReturn) },
+    { label: "Total return", value: signedPercent(snapshot.totalReturn), tone: signTone(snapshot.totalReturn) },
+    { label: "Annualised return", value: signedPercent(snapshot.annualizedReturn), tone: signTone(snapshot.annualizedReturn) },
     { label: "Max drawdown", value: percent(snapshot.maxDrawdown), tone: toNumber(snapshot.maxDrawdown) ? "text-bear" : "" },
     { label: "Net profit", value: rupees(snapshot.netProfit, 0), tone: signTone(snapshot.netProfit) },
     { label: "Sharpe", value: decimal(snapshot.sharpe) },
     { label: "Sortino", value: decimal(snapshot.sortino) },
     { label: "Calmar", value: decimal(snapshot.calmar) },
-    { label: "Win rate", value: percent(snapshot.winRate, 1) },
+    { label: "Win rate", value: percent(snapshot.winRate) },
     {
       label: "Profit factor",
       value: profitFactor === null ? "—" : profitFactor.toFixed(2),
@@ -298,14 +323,26 @@ function BacktestDetail({ job, snapshot, trades, equityPoints }: {
 
       <section className="rounded border border-border bg-panel p-3">
         <h3 className="mb-2 text-xs font-medium text-muted-foreground">Equity</h3>
-        <EquityLine
-          label="Backtest equity curve"
-          height={200}
-          points={equityPoints.map((p) => ({ time: p.timestamp, equity: Number(p.equity) }))}
-        />
+        {equityError ? (
+          <ErrorLine title="Could not load the equity curve" error={equityError} />
+        ) : equityPoints ? (
+          <EquityLine
+            label="Backtest equity curve"
+            height={200}
+            points={equityPoints.map((p) => ({ time: p.timestamp, equity: Number(p.equity) }))}
+          />
+        ) : (
+          <div style={{ height: 200 }} className="flex items-center justify-center text-xs text-muted-foreground">Loading equity curve…</div>
+        )}
       </section>
 
-      <TradesTable trades={trades} />
+      {tradesError ? (
+        <ErrorLine title="Could not load trades" error={tradesError} />
+      ) : trades ? (
+        <TradesTable trades={trades} />
+      ) : (
+        <p className="text-xs text-muted-foreground">Loading trades…</p>
+      )}
     </div>
   );
 }
@@ -345,7 +382,7 @@ function TradesTable({ trades }: { trades: BacktestTradeRow[] }) {
                 <td className="px-3 py-1.5 text-right">{rupees(t.exitPrice).replace("₹", "")}</td>
                 <td className="px-3 py-1.5 text-right">{count(t.entryQuantity)}</td>
                 <td className={`px-3 py-1.5 text-right ${signTone(t.netPnl)}`}>{rupees(t.netPnl).replace("₹", "")}</td>
-                <td className={`px-3 py-1.5 text-right ${signTone(t.returnPercent)}`}>{percentValue(t.returnPercent)}</td>
+                <td className={`px-3 py-1.5 text-right ${signTone(t.returnPercent)}`}>{signedPercentValue(t.returnPercent)}</td>
                 <td className="px-3 py-1.5 text-right">{t.holdingBars ?? "—"}</td>
                 <td className="max-w-[12rem] truncate px-3 py-1.5 font-sans text-muted-foreground" title={t.exitReason ?? undefined}>{t.exitReason ?? "—"}</td>
               </tr>
@@ -362,7 +399,7 @@ function TradesTable({ trades }: { trades: BacktestTradeRow[] }) {
 // ============================================================
 
 function SweepsTab({ strategyId, selectedId, onSelect }: { strategyId: string; selectedId: string | null; onSelect: (id: string) => void }) {
-  const { data, error, refetch } = trpc.strategyOptimisation.listSweeps.useQuery(
+  const { data, isLoading, error, refetch } = trpc.strategyOptimisation.listSweeps.useQuery(
     { strategyId },
     { refetchInterval: (query: { state: { data?: { sweeps: SweepView[] } } }) => jobPollInterval((query.state.data?.sweeps ?? []).map((s) => s.status)) },
   );
@@ -393,14 +430,15 @@ function SweepsTab({ strategyId, selectedId, onSelect }: { strategyId: string; s
       </StatusNote>
     );
   } else if (detailError) detail = <ErrorLine title="Could not load sweep results" error={detailError} />;
-  else if (!detailData) detail = <StatusNote>Loading…</StatusNote>;
+  else if (!detailData) detail = <StatusNote>Loading results…</StatusNote>;
   else detail = <SweepDetail sweep={detailData.sweep} results={detailData.results} robustness={detailData.robustness} />;
 
   return (
     <JobListLayout
       onRefresh={() => refetch()}
       error={error}
-      empty="No parameter sweeps for this strategy yet."
+      loading={isLoading}
+      empty="No parameter sweeps for this strategy yet. Use “New sweep” to run one."
       list={sweeps.map((s) => (
         <JobRow
           key={s.id}
@@ -413,6 +451,7 @@ function SweepsTab({ strategyId, selectedId, onSelect }: { strategyId: string; s
           progress={sweepProgress(s)}
           // The API cancels sweeps that have not started yet.
           onCancel={s.status === "QUEUED" ? () => cancelMutation.mutate({ sweepId: s.id }) : undefined}
+          cancelling={cancelMutation.isPending && cancelMutation.variables?.sweepId === s.id}
         />
       ))}
       detail={<><CancelError error={cancelMutation.error} />{detail}</>}
@@ -452,7 +491,7 @@ function SweepDetail({ sweep, results, robustness }: { sweep: SweepView; results
                 {names.map((n) => <th key={n} className="px-3 py-1.5 text-left font-medium">{n}</th>)}
                 <th className="px-3 py-1.5 text-right font-medium">Sharpe</th>
                 <th className="px-3 py-1.5 text-right font-medium">Return</th>
-                <th className="px-3 py-1.5 text-right font-medium">Max DD</th>
+                <th className="px-3 py-1.5 text-right font-medium">Max drawdown</th>
                 <th className="px-3 py-1.5 text-right font-medium">Win rate</th>
                 <th className="px-3 py-1.5 text-right font-medium">Trades</th>
               </tr>
@@ -464,9 +503,9 @@ function SweepDetail({ sweep, results, robustness }: { sweep: SweepView; results
                   <tr key={r.id} className="hover:bg-accent/30">
                     {names.map((n) => <td key={n} className="px-3 py-1.5">{r.parameterValues[n]}</td>)}
                     <td className="px-3 py-1.5 text-right">{decimal(s.sharpe)}</td>
-                    <td className={`px-3 py-1.5 text-right ${signTone(s.totalReturn)}`}>{percent(s.totalReturn)}</td>
+                    <td className={`px-3 py-1.5 text-right ${signTone(s.totalReturn)}`}>{signedPercent(s.totalReturn)}</td>
                     <td className="px-3 py-1.5 text-right text-bear">{percent(s.maxDrawdown)}</td>
-                    <td className="px-3 py-1.5 text-right">{percent(s.winRate, 1)}</td>
+                    <td className="px-3 py-1.5 text-right">{percent(s.winRate)}</td>
                     <td className="px-3 py-1.5 text-right">{count(s.tradeCount)}</td>
                   </tr>
                 );
@@ -484,7 +523,7 @@ function SweepDetail({ sweep, results, robustness }: { sweep: SweepView; results
 // ============================================================
 
 function WalkForwardTab({ strategyId, selectedId, onSelect }: { strategyId: string; selectedId: string | null; onSelect: (id: string) => void }) {
-  const { data, error, refetch } = trpc.strategyOptimisation.listWalkForwards.useQuery(
+  const { data, isLoading, error, refetch } = trpc.strategyOptimisation.listWalkForwards.useQuery(
     { strategyId },
     { refetchInterval: (query: { state: { data?: { runs: WalkForwardRunView[] } } }) => jobPollInterval((query.state.data?.runs ?? []).map((r) => r.status)) },
   );
@@ -519,7 +558,7 @@ function WalkForwardTab({ strategyId, selectedId, onSelect }: { strategyId: stri
         <WalkForwardView result={result} />
       </div>
     ) : (
-      <StatusNote>Loading…</StatusNote>
+      <StatusNote>Loading results…</StatusNote>
     );
   }
 
@@ -527,7 +566,8 @@ function WalkForwardTab({ strategyId, selectedId, onSelect }: { strategyId: stri
     <JobListLayout
       onRefresh={() => refetch()}
       error={error}
-      empty="No walk-forward runs for this strategy yet."
+      loading={isLoading}
+      empty="No walk-forward runs for this strategy yet. Use “New walk-forward” to run one."
       list={runs.map((r) => (
         <JobRow
           key={r.id}

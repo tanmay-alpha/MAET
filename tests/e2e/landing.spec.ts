@@ -19,7 +19,7 @@ test("landing exposes public heatmap, one index row and working research links",
   await expect(page.locator('a[href="#"]')).toHaveCount(0);
   await expect(page.getByText(/MIT licensed|Honest Market Data Policy|Flow feed unavailable|Sign in to see the verified market heatmap/)).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "Footer", exact: true }).getByRole("link", { name: "Docs", exact: true })).toHaveAttribute("href", "https://github.com/tanmay-alpha/MAET/blob/main/docs/ARCHITECTURE.md");
-  await expect(page.getByRole("navigation", { name: "Footer", exact: true }).getByRole("link", { name: "Data Status", exact: true })).toHaveAttribute("href", "/admin/data-quality");
+  await expect(page.getByRole("navigation", { name: "Footer", exact: true }).getByRole("link", { name: "Data status", exact: true })).toHaveAttribute("href", "/admin/data-quality");
   expect(api.requests.filter(({ url }) => url.pathname.startsWith("/api/trpc/") || url.pathname.startsWith("/api/paper/"))).toEqual([]);
   const quoteRequests = api.requests.filter(({ url }) => url.pathname === "/api/market/quotes");
   expect(quoteRequests.every(({ url }) => (url.searchParams.get("symbols") ?? "").split(",").length <= 50)).toBe(true);

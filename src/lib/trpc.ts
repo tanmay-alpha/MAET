@@ -104,17 +104,54 @@ async function fetchTrpc(url: string, options: RequestInit = {}): Promise<Respon
   return res;
 }
 
-/** A failed tRPC call; `code` is the tRPC error code (e.g. "TOO_MANY_REQUESTS") when the server sent one. */
+/**
+ * A failed tRPC call; `code` is the tRPC error code (e.g. "TOO_MANY_REQUESTS") when the server sent one.
+ * `message` is safe to show to users; `detail` keeps the server's raw text for debugging.
+ */
 export class TrpcRequestError extends Error {
-  constructor(message: string, readonly httpStatus: number, readonly code: string | undefined) {
+  constructor(
+    message: string,
+    readonly httpStatus: number,
+    readonly code: string | undefined,
+    readonly detail: string = message,
+  ) {
     super(message);
     this.name = "TrpcRequestError";
   }
 }
 
+export const SERVICE_UNAVAILABLE_MESSAGE = "The service is temporarily unavailable. Try again in a moment.";
+export const REQUEST_FAILED_MESSAGE = "The server couldn't complete this request. Try again in a moment.";
+export const UNSUPPORTED_REQUEST_MESSAGE = "This feature isn't available on the server right now. Refresh the page and try again.";
+
+// Codes whose messages the server writes for the user (validation, limits, state conflicts).
+const USER_FACING_CODES: Record<string, true> = {
+  BAD_REQUEST: true,
+  CONFLICT: true,
+  FORBIDDEN: true,
+  PRECONDITION_FAILED: true,
+  TOO_MANY_REQUESTS: true,
+  NOT_FOUND: true,
+  PAYLOAD_TOO_LARGE: true,
+  UNPROCESSABLE_CONTENT: true,
+};
+
+/** The message to show for a failed call: the server's own text for user-facing errors, plain language otherwise. */
+export function userFacingTrpcMessage(httpStatus: number, code: string | undefined, serverMessage: string | undefined): string {
+  // tRPC's own routing error (client/server version skew), not a missing resource.
+  if (serverMessage && /procedure on path/u.test(serverMessage)) return UNSUPPORTED_REQUEST_MESSAGE;
+  if (code && USER_FACING_CODES[code] && serverMessage) return serverMessage;
+  if (code === "SERVICE_UNAVAILABLE" || code === "TIMEOUT" || httpStatus === 502 || httpStatus === 503 || httpStatus === 504) {
+    return SERVICE_UNAVAILABLE_MESSAGE;
+  }
+  return REQUEST_FAILED_MESSAGE;
+}
+
 async function toRequestError(res: Response, fallback: string): Promise<TrpcRequestError> {
   const errorData = (await res.json().catch(() => ({}))) as { error?: { message?: string; data?: { code?: string } } };
-  return new TrpcRequestError(errorData.error?.message || `${fallback}: ${res.statusText}`, res.status, errorData.error?.data?.code);
+  const code = errorData.error?.data?.code;
+  const detail = errorData.error?.message || `${fallback}: ${res.status} ${res.statusText}`;
+  return new TrpcRequestError(userFacingTrpcMessage(res.status, code, errorData.error?.message), res.status, code, detail);
 }
 
 async function trpcQuery<T>(path: string, queryParams?: Record<string, any>): Promise<T> {

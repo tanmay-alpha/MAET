@@ -6,8 +6,8 @@
 |---|---|---|---|---|
 | Frontend (SSR + same-origin `/api/market/*`) | Vercel project `maet` (`prj_qfc8C1VIjl8mYuGZ2OKpjw63ykAs`, root directory `src`) | production alias | https://maet-pi.vercel.app | response header `x-maet-build: <commit>` |
 | Backend (tRPC, SSE, workers) | Render web service `MAET` (`srv-d8vpp89o3t8c73bisivg`, free plan, Node 22) | `main` autodeploy | https://maet.onrender.com | `/api/health` and `/api/ready` field `version` (`RENDER_GIT_COMMIT`) |
-| Database + auth | Supabase | **missing — see OPS-1** | — | `/api/ready` `checks.database` |
-| Redis | Upstash | **missing — see OPS-1** | — | `/api/ready` `checks.redis` |
+| Database + auth | Supabase, Vercel Marketplace resource `maet-db` (free, `sfo1`, project ref `sgmlqbplwoznxazebkka`) | Supavisor transaction pooler (6543) for the app, session pooler (5432) for migrations | — | `/api/ready` `checks.database` |
+| Redis | Upstash, Vercel Marketplace resource `maet-redis` (free, `pdx1`) | `REDIS_URL` (`rediss://`) | — | `/api/ready` `checks.redis` |
 
 `maet-backend` (`srv-d7s89mvlk1mc73djjoh0`) on the same Render workspace deploys a different repository
 (`indian-algo-trading-platform`) and is not part of this system.
@@ -40,8 +40,9 @@ backend. They do not touch production data.
 
 ## OPS-1 runbook: restoring the data stores
 
-Both stores referenced by the Render service no longer exist (NXDOMAIN). Restoring them creates new
-free-tier resources and is an owner action. After the owner provisions them:
+Both stores referenced by the Render service no longer existed (NXDOMAIN). Restored on 2026-12-05 by provisioning
+new free resources through the Vercel Marketplace (`vercel install supabase`, `vercel install upstash/upstash-kv`),
+which also sets the Vercel env vars. The steps below are the runbook for doing it again:
 
 1. **Supabase** (free project). Collect: project URL, anon key, service-role key, and the **Supavisor transaction pooler** URI
    (`postgresql://postgres.<ref>:<password>@aws-…pooler.supabase.com:6543/postgres`). Render has no IPv6, so the direct `db.<ref>.supabase.co` host must not be used.
@@ -75,3 +76,4 @@ free-tier resources and is an owner action. After the owner provisions them:
 | 2026-11-19 11:15 | Smoke test on `f41bb87`: 4/6. Frontend revision, CORS, 401 auth boundary and quotes pass; readiness 503 and `companies.searchCompanies` 503 (OPS-1). The search query was HTTP 500 before #64 mapped DB outages to 503 | `scripts/smoke-deploy.ts` |
 | 2026-11-19 15:26 | Last production frontend build: `09dcbac`. Later production builds (`54be651` and onward) rejected: `Deployment rate limited — retry in 24 hours`. Preview builds from parallel PRs used up the Hobby quota. `Verify Vercel Production` fails for those commits, which is the intended signal. #85 makes previews opt-in (`[preview]`); the next push to `main` after the quota resets deploys the latest commit | Vercel API, GitHub commit statuses |
 | 2026-11-19 15:40 | Backend `/api/health` reports `54be651` (latest `main`), still degraded on database/Redis (OPS-1) | `curl` |
+| 2026-12-05 | OPS-1 restored: new Supabase (`maet-db`) and Upstash Redis (`maet-redis`) via the Vercel Marketplace; 30/30 migrations applied through the session pooler; `verify:db` all checks pass; pooled Postgres and Redis `PING` reachable. The migration runner's auth stand-in now checks for `auth.users` before creating it, because Supabase no longer grants `postgres` CREATE on schema `auth` (Postgres checks that privilege even for `IF NOT EXISTS`). Render env vars updated by the owner from the git-ignored `.env.render.local` | `apply-migrations.ts`, `verify-db-restore.ts` |

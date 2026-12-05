@@ -60,8 +60,9 @@ function DeploymentPage() {
   const signedIn = useSignedIn();
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  const { data: stratData } = trpc.strategyDefinitions.get.useQuery({ strategyId }, { enabled: signedIn });
-  const { data: deplData, error, refetch } = trpc.strategyDeployments.list.useQuery(undefined, { enabled: signedIn });
+  const { data: stratData, isLoading: stratLoading, error: stratError } = trpc.strategyDefinitions.get.useQuery({ strategyId }, { enabled: signedIn });
+  const { data: deplData, isLoading: deplLoading, error: deplError, refetch } = trpc.strategyDeployments.list.useQuery(undefined, { enabled: signedIn });
+  const error = stratError ?? deplError;
   // list returns every deployment of the user; keep the ones running a version of this strategy.
   const versionIds = new Set<string>((stratData?.versions ?? []).map((v: { id: string }) => v.id));
   const versionNumbers = new Map<string, number>((stratData?.versions ?? []).map((v: { id: string; versionNumber: number }) => [v.id, v.versionNumber]));
@@ -73,13 +74,14 @@ function DeploymentPage() {
   const stopMutation = trpc.strategyDeployments.stop.useMutation({ onSuccess });
   const activateMutation = trpc.strategyDeployments.activate.useMutation({ onSuccess });
   const actionError = killMutation.error ?? pauseMutation.error ?? stopMutation.error ?? activateMutation.error;
+  const actionPending = killMutation.isPending || pauseMutation.isPending || stopMutation.isPending || activateMutation.isPending;
 
   const selected = deployments.find((d) => d.id === selectedId);
-  const { data: signalsData } = trpc.strategyDeployments.getSignals.useQuery(
+  const signalsQuery = trpc.strategyDeployments.getSignals.useQuery(
     { deploymentId: selectedId!, limit: 50 },
     { enabled: !!selected },
   );
-  const { data: decisionsData } = trpc.strategyDeployments.getDecisions.useQuery(
+  const decisionsQuery = trpc.strategyDeployments.getDecisions.useQuery(
     { deploymentId: selectedId!, limit: 50 },
     { enabled: !!selected },
   );
@@ -109,8 +111,10 @@ function DeploymentPage() {
           <div className="shrink-0 border-b border-border md:w-72 md:overflow-y-auto md:border-b-0 md:border-r">
             {error ? (
               <div className="p-3"><ErrorLine title="Could not load deployments" error={error} /></div>
+            ) : stratLoading || deplLoading ? (
+              <EmptyLine>Loading deployments…</EmptyLine>
             ) : deployments.length === 0 ? (
-              <EmptyLine>No deployments for this strategy.</EmptyLine>
+              <EmptyLine>No deployments for this strategy yet.</EmptyLine>
             ) : (
               <ul className="divide-y divide-border">
                 {deployments.map((d) => (
@@ -136,8 +140,11 @@ function DeploymentPage() {
             {selected ? (
               <DeploymentDetail
                 deployment={selected}
-                signals={signalsData?.signals ?? []}
-                decisions={decisionsData?.decisions ?? []}
+                signals={signalsQuery.data?.signals ?? []}
+                decisions={decisionsQuery.data?.decisions ?? []}
+                signalsState={{ loading: signalsQuery.isLoading, error: signalsQuery.error }}
+                decisionsState={{ loading: decisionsQuery.isLoading, error: decisionsQuery.error }}
+                pending={actionPending}
                 onKillSwitch={(enabled) => killMutation.mutate({ deploymentId: selected.id, enabled })}
                 onPause={() => pauseMutation.mutate({ deploymentId: selected.id })}
                 onStop={() => stopMutation.mutate({ deploymentId: selected.id })}
@@ -153,10 +160,19 @@ function DeploymentPage() {
   );
 }
 
-function DeploymentDetail({ deployment, signals, decisions, onKillSwitch, onPause, onStop, onActivate }: {
+interface ActivityState {
+  loading: boolean;
+  error: { message: string } | null;
+}
+
+function DeploymentDetail({ deployment, signals, decisions, signalsState, decisionsState, pending, onKillSwitch, onPause, onStop, onActivate }: {
   deployment: DeploymentRow;
   signals: SignalRow[];
   decisions: DecisionRow[];
+  signalsState: ActivityState;
+  decisionsState: ActivityState;
+  /** A deployment action is in flight; every control waits for it. */
+  pending: boolean;
   onKillSwitch: (enabled: boolean) => void;
   onPause: () => void;
   onStop: () => void;
@@ -177,16 +193,16 @@ function DeploymentDetail({ deployment, signals, decisions, onKillSwitch, onPaus
             Last evaluated {dateTime(deployment.lastEvaluatedAt)} · last signal {dateTime(deployment.lastSignalAt)}
           </p>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {deployment.status === "DRAFT" || deployment.status === "PAUSED" ? (
-            <button type="button" onClick={onActivate} className={secondaryButton}>Activate</button>
+            <button type="button" onClick={onActivate} disabled={pending} className={secondaryButton}>Activate</button>
           ) : deployment.status === "ACTIVE" ? (
-            <button type="button" onClick={onPause} className={secondaryButton}>Pause</button>
+            <button type="button" onClick={onPause} disabled={pending} className={secondaryButton}>Pause</button>
           ) : null}
           <button
             type="button"
             onClick={onStop}
-            disabled={deployment.status === "STOPPED"}
+            disabled={pending || deployment.status === "STOPPED"}
             className={`${secondaryButton} border-bear/40 text-bear hover:text-bear`}
           >
             Stop
@@ -205,14 +221,15 @@ function DeploymentDetail({ deployment, signals, decisions, onKillSwitch, onPaus
           aria-checked={deployment.userKillSwitch}
           aria-label="Kill switch"
           onClick={() => onKillSwitch(!deployment.userKillSwitch)}
-          className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${deployment.userKillSwitch ? "bg-bear" : "bg-border"}`}
+          disabled={pending}
+          className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${deployment.userKillSwitch ? "bg-bear" : "bg-border"}`}
         >
           <span className={`inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform ${deployment.userKillSwitch ? "translate-x-4.5" : "translate-x-0.5"}`} />
         </button>
       </section>
 
       <section>
-        <div className="mb-1.5 flex items-center justify-between">
+        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-xs font-medium text-muted-foreground">Recent activity</h3>
           <ViewSwitch
             label="Activity"
@@ -222,7 +239,11 @@ function DeploymentDetail({ deployment, signals, decisions, onKillSwitch, onPaus
           />
         </div>
         {view === "signals" ? (
-          signals.length === 0 ? (
+          signalsState.error ? (
+            <ErrorLine title="Could not load signals" error={signalsState.error} />
+          ) : signalsState.loading ? (
+            <EmptyLine>Loading signals…</EmptyLine>
+          ) : signals.length === 0 ? (
             <EmptyLine>No signals recorded.</EmptyLine>
           ) : (
             <div className="overflow-x-auto rounded border border-border">
@@ -248,6 +269,10 @@ function DeploymentDetail({ deployment, signals, decisions, onKillSwitch, onPaus
               </table>
             </div>
           )
+        ) : decisionsState.error ? (
+          <ErrorLine title="Could not load execution decisions" error={decisionsState.error} />
+        ) : decisionsState.loading ? (
+          <EmptyLine>Loading execution decisions…</EmptyLine>
         ) : decisions.length === 0 ? (
           <EmptyLine>No execution decisions recorded.</EmptyLine>
         ) : (

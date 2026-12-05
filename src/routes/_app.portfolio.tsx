@@ -61,6 +61,19 @@ function PortfolioPage() {
   const { metrics, trades, history, performance, isPerformanceLoading, performanceError, signedIn } = usePortfolioAnalytics();
   const navigate = useNavigate();
   const [selectedPeriod, setSelectedPeriod] = useState<ChartPeriod>("ALL");
+  const [closingId, setClosingId] = useState<string | null>(null);
+  const [closeError, setCloseError] = useState<string | null>(null);
+  const closePosition = async (position: PaperPositionRow) => {
+    setClosingId(position.id);
+    setCloseError(null);
+    try {
+      await placeOrder(buildClosePositionOrder(position));
+    } catch (error) {
+      setCloseError(error instanceof Error && error.message ? error.message : `Could not close ${position.symbol}. Please try again.`);
+    } finally {
+      setClosingId(null);
+    }
+  };
   const [tradeModal, setTradeModal] = useState<{ isOpen: boolean; symbol: string; side: "BUY" | "SELL" }>({
     isOpen: false,
     symbol: "",
@@ -258,6 +271,10 @@ function PortfolioPage() {
                 </div>
               </div>
 
+              {closeError && (
+                <p role="alert" className="mb-3 rounded border border-bear/40 bg-bear/10 px-3 py-2 text-xs text-bear">{closeError}</p>
+              )}
+
               {positions.length > 0 ? (
                 <div className="space-y-3">
                   {positions.map((position: PaperPositionRow) => {
@@ -302,22 +319,23 @@ function PortfolioPage() {
                           </div>
                         </div>
                         <div className="mt-2 flex justify-between items-center">
-                          <div className="text-xs text-muted-foreground">{changePct >= 0 ? "+" : ""}{changePct.toFixed(2)}% today</div>
+                          <div className="text-xs text-muted-foreground">Today</div>
                           <div className={`text-xs font-medium ${changePct >= 0 ? "text-bull" : "text-bear"}`}>
                             {changePct >= 0 ? "+" : ""}{changePct.toFixed(2)}%
                           </div>
                         </div>
                         <div className="mt-3 pt-2 border-t border-border/50 flex justify-end gap-1.5">
                           <button
+                            type="button"
                             onClick={() => {
-                              if (window.confirm(`Are you sure you want to close position in ${position.symbol}?`)) {
-                                void placeOrder(buildClosePositionOrder(position));
+                              if (window.confirm(`Close your ${position.symbol} position at market?`)) {
+                                void closePosition(position);
                               }
                             }}
-                            disabled={!isTradingAvailable}
+                            disabled={!isTradingAvailable || closingId !== null}
                             className="rounded bg-bear hover:bg-bear/90 text-white px-2.5 py-1 text-[10px] font-semibold transition disabled:opacity-50"
                           >
-                            Close Position
+                            {closingId === position.id ? "Closing…" : "Close Position"}
                           </button>
                         </div>
                       </div>
