@@ -1,7 +1,7 @@
 import { TRPCError } from "@trpc/server";
 import { chartWorkspaceRepository } from "./repository";
 
-export class ChartWorkspaceService {
+class ChartWorkspaceService {
   async getUserWorkspaces(userId: string) {
     return chartWorkspaceRepository.listWorkspaces(userId);
   }

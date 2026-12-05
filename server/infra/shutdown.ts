@@ -34,7 +34,7 @@ export interface ShutdownOptions {
 }
 
 /** Below Nitro's default 30s shutdown timeout, which in turn is within Render's grace period. */
-export const DEFAULT_SHUTDOWN_TIMEOUT_MS = 20_000;
+const DEFAULT_SHUTDOWN_TIMEOUT_MS = 20_000;
 
 function timerDeadline(timeoutMs: number): { promise: Promise<void>; cancel: () => void } {
   const { promise, resolve } = Promise.withResolvers<void>();

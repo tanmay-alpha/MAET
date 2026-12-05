@@ -1,0 +1,125 @@
+# Deployment
+
+How MAET runs in production, how a release is proven live, and how to rebuild the data stores from nothing. The system context is in [ARCHITECTURE.md](ARCHITECTURE.md); the project overview is the [README](../README.md).
+
+## Targets
+
+| Tier | Platform | Identifier | URL | Revision proof |
+|---|---|---|---|---|
+| Frontend (SSR + same-origin `/api/market/*` fallback) | Vercel project `maet` (`prj_qfc8C1VIjl8mYuGZ2OKpjw63ykAs`, root directory `src`) | production alias | https://maet-pi.vercel.app | response header `x-maet-build: <commit>` |
+| Backend (tRPC, SSE, in-process workers) | Render web service `MAET` (`srv-d8vpp89o3t8c73bisivg`, free plan, Node 22) | `main` autodeploy | https://maet.onrender.com | `/api/health` and `/api/ready` field `version` (`RENDER_GIT_COMMIT`) |
+| Database + auth | Supabase, Vercel Marketplace resource `maet-db` (free, `sfo1`, project ref `sgmlqbplwoznxazebkka`) | Supavisor transaction pooler (6543) for the app, session pooler (5432) for migrations | — | `/api/ready` `checks.database` |
+| Redis | Upstash, Vercel Marketplace resource `maet-redis` (free, `pdx1`) | `rediss://` URL in `UPSTASH_REDIS_URL` | — | `/api/ready` `checks.redis` |
+
+`maet-backend` (`srv-d7s89mvlk1mc73djjoh0`) on the same Render workspace deploys a different repository (`indian-algo-trading-platform`) and is not part of this system.
+
+- **Frontend build.** Vercel runs `bun run build` (`vercel.json`) and serves the prebuilt Nitro output in `.vercel/output`. Security headers and `x-maet-build` are set in `src/vite.config.ts`, because Vercel ignores `vercel.json` `headers` for Build Output API deployments.
+- **Backend build.** `render.yaml`: `cd .. && bun install && cd server && bun run build`, start `node .output/server/index.mjs`, `NODE_VERSION=22`, health check `/api/health`. The build filter covers `server/**`, `shared/**`, `package.json`, `bun.lock`, `render.yaml` and `tsconfig.json`, so shared-code and lockfile changes redeploy the backend too. Bun runs the tests; Node runs production, which is why CI boots the built bundle on Node 22.
+- **CORS.** `FRONTEND_ORIGIN` (set in `render.yaml`) is a comma-separated list of exact origins. Unset, `server/middleware/cors.ts` allows only the local dev hosts and the Vercel hosts.
+- **Database connection.** The application connects through the Supavisor **transaction** pooler (port `6543`, `sslmode=require`). Render has no IPv6, so the direct `db.<ref>.supabase.co` host is unreachable from it.
+
+## Health contract
+
+- `GET /api/health` is liveness. It always answers HTTP 200, because Render restarts an instance on non-2xx and a restart cannot repair an external outage. Body: `status` (`ok`/`degraded`), `version`, `uptime`, `checks.{database,redis,orchestrator,marketData}`, `databaseCircuit`. `database` is a live `select 1` and `redis` a live `PING`, each with a 2 s timeout and cached for 10 s.
+- `GET /api/ready` is readiness. Same body; HTTP 503 unless every check (database, Redis, orchestrator, market data: live Angel One or the Yahoo fallback) passes. Release gates use this route.
+- `GET /health/detailed` needs an admin JWT: row counts, dead-letter-queue stats, the last ingestion runs and source staleness.
+
+Database connectivity failures surface from tRPC as `SERVICE_UNAVAILABLE` (503), not as 500.
+
+## Release gates (every push to `main`)
+
+```mermaid
+flowchart LR
+    push(["push to main"]) --> ci["CI Validation Workflow"]
+    push --> rd["Render autodeploy"]
+    push --> vc["Vercel production build"]
+    rd --> vr["Verify Render Deployment<br/>/api/ready = 200 and version = SHA<br/>then smoke-deploy --backend-only"]
+    vc --> vv["Verify Vercel Production<br/>x-maet-build = SHA"]
+```
+
+1. **CI Validation Workflow** (`.github/workflows/ci.yml`): typecheck, lint, test wiring, unit tests, the Postgres integration, concurrency and advanced suites, Playwright, the frontend build plus bundle budget (`check:bundle`), and the backend build **booted on Node 22** (catches Bun-only APIs such as `Promise.withResolvers` on older Node).
+2. **Verify Render Deployment** (`.github/workflows/deploy-render.yml`, runs when backend inputs change): polls `/api/ready` for up to 15 minutes until it answers 200 **and** `version == $GITHUB_SHA`, then runs `scripts/smoke-deploy.ts --backend-only`. Read-only.
+3. **Verify Vercel Production** (`.github/workflows/verify-vercel.yml`): polls `https://maet-pi.vercel.app/` until HTTP 200 **and** `x-maet-build == $GITHUB_SHA`. A rate-limited, failed or unpromoted build therefore fails the workflow instead of silently leaving an older revision live.
+
+Neither verification workflow deploys anything; Render and Vercel deploy `main` themselves.
+
+### Smoke test
+
+`bun run scripts/smoke-deploy.ts --sha <commit>` checks both tiers (add `--backend-only` to skip the frontend). Every request is a GET, HEAD or OPTIONS. Six checks:
+
+| Check | Passes when |
+|---|---|
+| backend readiness | `/api/ready` answers 200 for the expected commit |
+| frontend revision | the alias serves `x-maet-build: <commit>` |
+| CORS preflight from the frontend origin | the backend allows `https://maet-pi.vercel.app` |
+| auth boundary on `paperTrading.getState` | an anonymous call is refused with 401 |
+| public DB-backed query `companies.searchCompanies` | answers with data |
+| quotes API | `/api/market/quotes` answers |
+
+### Load test
+
+`bun run scripts/load-test.ts --base http://127.0.0.1:3000 --concurrency 20 --requests 1000` sends a bounded number of read-only GETs to a **local or staging** backend and prints per-route latency percentiles and status counts. It refuses `maet.onrender.com` and `maet-pi.vercel.app` (exit 2) and exits 1 on any 5xx, network error or a route whose p95 exceeds `--p95-budget-ms` (default 1000).
+
+## Vercel preview quota
+
+Vercel project setting **Ignored Build Step** = `if [ -f scripts/vercel-ignore-build.sh ]; then bash scripts/vercel-ignore-build.sh; else exit 1; fi` (the script is `src/scripts/vercel-ignore-build.sh`; Vercel's root directory is `src`). Vercel treats any exit code other than 0/1 as a failed deployment, so the `-f` guard keeps branches created before the script existed from failing with exit 127.
+
+Production always builds. A preview builds only when the commit message contains `[preview]`. Preview builds from parallel PRs used up the Hobby deployment quota twice (`Deployment rate limited — retry in 24 hours`), which blocked production builds; CI already builds the frontend and runs Playwright on every PR. A `src/vercel.json` was tried first and broke SSR packaging (every page 500, `ERR_PACKAGE_IMPORT_NOT_DEFINED #tanstack-router-entry`), so the rule lives in the project setting.
+
+Previews have no `VITE_API_URL` (the variable exists only for Production), so preview pages cannot reach a backend and never touch production data.
+
+## Environment placement
+
+| Where | Variables |
+|---|---|
+| Render dashboard (`render.yaml` lists them with `sync: false`) | `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DB_URL` (transaction pooler, 6543), `UPSTASH_REDIS_URL`, `ANGELONE_MASTER_KEY`, `ANGELONE_API_KEY`, `ANGELONE_CLIENT_ID`, `ANGELONE_PIN`, `ANGELONE_TOTP_SECRET`, optional `ALERT_WEBHOOK_URL`, `NSE_HOLIDAYS_JSON`, `BIGQUERY_PROJECT`, `BIGQUERY_DATASET`, `GOOGLE_APPLICATION_CREDENTIALS` (a Render secret file path) |
+| `render.yaml` (committed values) | `NODE_VERSION=22`, `FRONTEND_ORIGIN` |
+| Vercel (Production) | `VITE_API_URL`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` |
+
+A frontend built without `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` has no fallback project: the sign-in pages say "Sign-in is not configured" and no request goes to Supabase.
+
+## Production migrations
+
+Run from a trusted machine, never from CI. `server/scripts/apply-migrations.ts` never picks a database on its own: it migrates `MIGRATION_DATABASE_URL` (or `TEST_DATABASE_URL` only when `NODE_ENV=test`) and otherwise exits with an error. Files run in lexicographic order; each file and its `_applied_migrations` row commit in one transaction, so a failure leaves earlier migrations applied and the failing one rolled back.
+
+1. Take a `pg_dump` of any database that already holds data.
+2. Apply through the Supabase **session** pooler (port 5432 on the pooler host):
+   ```bash
+   export MIGRATION_DATABASE_URL='<session pooler URI, port 5432>'   # same shell for both commands
+   bun run server/scripts/apply-migrations.ts
+   bun run verify:db -- --url-env=MIGRATION_DATABASE_URL   # read-only; verify:db never reads .env files
+   ```
+3. `verify:db` (`server/scripts/verify-db-restore.ts`) runs inside a read-only transaction that is always rolled back: migration history, schema against Drizzle, key-table row counts, paper invariants (ledger sums to cash, no fill on another user's or generation's order, no non-positive position) and RLS on the `paper_*` tables. Exit codes: 0 pass, 1 failure, 2 cannot connect, 3 usage error.
+
+A database whose earlier migrations were applied by hand has no `_applied_migrations` table; the runner would create it and apply **every** file, and not every historical migration is safe to re-run. Before the first run, create `public._applied_migrations (name text primary key, applied_at timestamptz not null default now())` and insert the names of the files that database already has. On Supabase the runner leaves the existing `auth` schema, `auth.uid()` and roles untouched and only creates stand-ins where they are missing (it checks for `auth.users` first, because Supabase does not grant `postgres` CREATE on schema `auth`).
+
+## Runbook: restoring the data stores
+
+On 2026-11-09 both stores the Render service pointed at no longer existed (NXDOMAIN): `/api/ready` answered 503 with `database=false, redis=false`. They were restored on 2026-12-05 by provisioning new free resources through the Vercel Marketplace (`vercel install supabase`, `vercel install upstash/upstash-kv`), which also sets the Vercel env vars. To do it again:
+
+1. **Supabase** (free project). Collect the project URL, anon key, service-role key, and the **Supavisor transaction pooler** URI (`postgresql://postgres.<ref>:<password>@aws-…pooler.supabase.com:6543/postgres`).
+2. **Upstash Redis** (free). Collect the `rediss://` URL.
+3. Put the values in the git-ignored `.env.production.local` (never committed, never printed).
+4. Apply migrations as in [Production migrations](#production-migrations).
+5. Render env vars: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DB_URL` (transaction pooler, 6543), `UPSTASH_REDIS_URL`. Saving triggers a redeploy.
+6. Vercel env (Production): `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`; redeploy production.
+7. Supabase Auth → URL configuration: site URL `https://maet-pi.vercel.app` (sign-up confirmation and password-reset links return to it).
+8. Verify: `bun run scripts/smoke-deploy.ts --sha <main sha>` → 6/6, then the browser journey (sign-up, sign-in, paper order, ledger, sign-out).
+
+## Log of production observations
+
+| When (UTC) | Observation | Source |
+|---|---|---|
+| 2026-11-06 → 11-09 | `getaddrinfo ENOTFOUND immense-swift-134371.upstash.io` | Render logs API |
+| 2026-11-06 | Vercel status on `f535d0a`: `Deployment rate limited — retry in 24 hours` | GitHub commit statuses |
+| 2026-11-06 22:40, 23:13, 23:18; 2026-11-09 19:12, 19:14 | `TypeError: Promise.withResolvers is not a function` on Node 20 (traced to `timerDeadline` during graceful shutdown) | Render logs API |
+| 2026-11-09 18:46 | `/api/health` on `49dcad5`: degraded, database=false, redis=false, circuit open | `curl` |
+| 2026-11-09 18:46 | `PostgresError (ENOTFOUND) tenant/user postgres.ztpbfmpfgmgmsitshzma not found` every 10 s | Render logs API |
+| 2026-11-09 18:47 | `maet-pi.vercel.app` → `dpl_6vDkwVL6…`, commit `49dcad5` (synced) | Vercel API |
+| 2026-11-09 19:07 | Preview with `src/vercel.json` → HTTP 500 on `/`; fixed preview `b33f1e5` → 200, `x-maet-build: b33f1e5…` | `vercel curl`, runtime logs |
+| 2026-11-09 19:12:45 | Build for `dcfdda8`: `Using Node.js version 22.23.4` | Render logs API |
+| 2026-11-09 19:18 | `/api/ready` on `dcfdda8`: HTTP 503, database=false, redis=false; `maet-pi.vercel.app` `x-maet-build: dcfdda8…`; `Verify Vercel Production` succeeded for `dcfdda8` | `curl`, GitHub Actions |
+| 2026-11-19 11:15 | Smoke test on `f41bb87`: 4/6. Frontend revision, CORS, 401 auth boundary and quotes pass; readiness 503 and `companies.searchCompanies` 503 (data stores missing). The search query was HTTP 500 before database outages were mapped to 503 | `scripts/smoke-deploy.ts` |
+| 2026-11-19 15:26 | Last production frontend build: `09dcbac`. Later production builds rejected: `Deployment rate limited — retry in 24 hours`, after preview builds from parallel PRs used up the Hobby quota. `Verify Vercel Production` failed for those commits, which is the intended signal. Previews became opt-in (`[preview]`) | Vercel API, GitHub commit statuses |
+| 2026-11-19 15:40 | Backend `/api/health` reports `54be651` (latest `main`), still degraded on database/Redis | `curl` |
+| 2026-12-05 | Data stores restored: new Supabase (`maet-db`) and Upstash Redis (`maet-redis`) via the Vercel Marketplace; 30/30 migrations applied through the session pooler; `verify:db` all checks pass; pooled Postgres and Redis `PING` reachable. Render env vars updated by the owner from the git-ignored `.env.render.local` | `apply-migrations.ts`, `verify-db-restore.ts` |

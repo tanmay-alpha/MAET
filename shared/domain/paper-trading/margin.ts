@@ -40,7 +40,7 @@ export function getPositionCloseSide(position: {
   return "SELL";
 }
 
-export function calculateAccountMargins(
+function calculateAccountMargins(
   positions: PaperPosition[],
   leverage: number = DEFAULT_PAPER_LEVERAGE
 ): { allocatedMargin: number; maintenanceMargin: number } {
@@ -67,7 +67,7 @@ export function calculateAccountMargins(
  * gain: that price can be arbitrarily old, so it may hide a loss taken since and must never
  * add buying power.
  */
-export function marginUnrealisedPnl(
+function marginUnrealisedPnl(
   position: PaperPosition,
   tradedSymbol: string,
   quotePrice: number,

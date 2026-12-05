@@ -9,7 +9,7 @@ import { rupees } from "./format";
 
 /** Plain-text rendering of a strategy definition for the library, editor and summary views. */
 
-export function operandText(op: StrategyOperand | undefined): string {
+function operandText(op: StrategyOperand | undefined): string {
   if (!op) return "?";
   const lag = "lag" in op && op.lag ? `[${op.lag}]` : "";
   switch (op.kind) {

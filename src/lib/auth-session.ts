@@ -15,6 +15,7 @@ import {
   watchStoredSession,
   type GoTrueSession,
 } from "./auth-token";
+import { apiUrl } from "./api-url";
 import { parseAuthFragment } from "./auth-fragment";
 
 export const SIGN_IN_NOT_CONFIGURED_MESSAGE = "Sign-in is not configured on this deployment.";
@@ -91,22 +92,41 @@ export async function signInWithPassword(email: string, password: string): Promi
   return { ok: true };
 }
 
-export type SignUpResult =
-  | { status: "signed-in" }
-  /** The project requires email confirmation: GoTrue created the user and mailed a link. */
-  | { status: "confirmation-required"; email: string }
-  | { status: "error"; message: string };
+export type SignUpResult = { status: "signed-in" } | { status: "error"; message: string };
 
+/** The line to show for a failed backend sign-up: its `{ message }`, or one from the status. */
+function signUpErrorMessage(status: number, body: unknown): string {
+  const message = typeof body === "object" && body !== null ? Reflect.get(body, "message") : undefined;
+  if (typeof message === "string" && message.trim()) return message.trim();
+  if (status === 429) return RATE_LIMITED_MESSAGE;
+  if (status >= 500) return `The sign-up service is unavailable (HTTP ${status}). Try again later.`;
+  return `Sign-up failed (HTTP ${status}).`;
+}
+
+/**
+ * Creates the account through the MAET backend, which registers it already confirmed (the
+ * project's mailer cannot deliver confirmation links to real users), then signs in with the
+ * same password.
+ */
 export async function signUpWithPassword(email: string, password: string): Promise<SignUpResult> {
+  if (!supabaseAuthConfig()) return { status: "error", message: SIGN_IN_NOT_CONFIGURED_MESSAGE };
   const address = email.trim();
-  const response = await postGoTrue("signup", { email: address, password });
-  if (!response.ok) return { status: "error", message: response.message };
-  // Auto-confirming projects answer with a session; confirming ones with the bare user.
-  if (isSession(response.body)) {
-    storeSession(response.body);
-    return { status: "signed-in" };
+  let res: Response;
+  try {
+    res = await fetch(apiUrl("/api/auth/signup"), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: address, password }),
+    });
+  } catch {
+    return { status: "error", message: UNREACHABLE_MESSAGE };
   }
-  return { status: "confirmation-required", email: address };
+  if (!res.ok) return { status: "error", message: signUpErrorMessage(res.status, await res.json().catch(() => null)) };
+  await res.body?.cancel();
+  const signIn = await signInWithPassword(address, password);
+  return signIn.ok
+    ? { status: "signed-in" }
+    : { status: "error", message: `Your account was created, but signing in failed: ${signIn.message}` };
 }
 
 export type PasswordResetResult = { ok: true } | { ok: false; message: string };

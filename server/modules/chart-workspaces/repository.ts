@@ -3,7 +3,7 @@ import { chartWorkspaces, chartPanes, chartDrawings } from "../../db/schema";
 import { eq, and, desc, asc, notInArray } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 
-export class ChartWorkspaceRepository {
+class ChartWorkspaceRepository {
   async listWorkspaces(userId: string) {
     return db
       .select()

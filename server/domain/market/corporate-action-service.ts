@@ -6,7 +6,7 @@ import { resolveMarketSymbol } from "./symbol";
 /** Dividends and splits change a few times a year; one provider read a day is plenty. */
 export const CORPORATE_ACTION_TTL_MS = 24 * 60 * 60 * 1000;
 /** Upper bound on distinct symbols kept in process memory. */
-export const MAX_CACHED_CORPORATE_ACTIONS = 500;
+const MAX_CACHED_CORPORATE_ACTIONS = 500;
 
 export type CorporateActionServiceDeps = {
   fetchEvents: (ticker: string) => Promise<CorporateActionEvent[]>;

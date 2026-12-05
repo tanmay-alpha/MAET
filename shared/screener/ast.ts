@@ -5,8 +5,6 @@
  * parser and the compiled screener criteria.
  */
 
-import { z } from "zod";
-
 // --- AST nodes ---
 
 export type NlField =
@@ -64,46 +62,3 @@ export interface CompiledFilter {
   op: string;
   value: unknown;
 }
-
-// --- Schema ---
-
-export const NlFieldSchema = z.enum([
-  "pe_ratio", "pb_ratio", "roe", "roce", "revenue_growth", "eps_growth",
-  "net_margin", "gross_margin", "debt_to_equity", "current_ratio",
-  "dividend_yield", "market_cap", "price", "volume",
-  "rsi", "macd", "sma_cross", "price_above_sma", "volume_spike",
-  "sector", "industry",
-]);
-
-export const NlOperatorSchema = z.enum(["above", "below", "between", "crosses_above", "crosses_below", "within"]);
-
-export const NlBooleanOpSchema = z.enum(["and", "or"]);
-
-export const NlLiteralNodeSchema: z.ZodType<NlLiteralNode> = z.lazy(() =>
-  z.object({
-    kind: z.literal("literal"),
-    field: NlFieldSchema,
-    op: NlOperatorSchema,
-    value: z.union([z.number(), z.string(), z.tuple([z.number(), z.number()])]),
-  })
-);
-
-export const NlCompositeNodeSchema: z.ZodType<NlCompositeNode> = z.lazy(() =>
-  z.object({
-    kind: z.literal("composite"),
-    op: NlBooleanOpSchema,
-    children: z.array(z.lazy(() => z.union([NlLiteralNodeSchema, NlCompositeNodeSchema]))).min(1),
-  })
-);
-
-export const NlNodeSchema: z.ZodType<NlNode> = z.lazy(() =>
-  z.union([NlLiteralNodeSchema, NlCompositeNodeSchema])
-);
-
-export const NlParseResultSchema = z.object({
-  ast: NlNodeSchema,
-  original: z.string(),
-  parseErrors: z.array(z.string()).default([]),
-});
-
-export type NlParseResult = z.infer<typeof NlParseResultSchema>;

@@ -8,7 +8,7 @@ import { candles } from "../../db/schema";
  * range (e.g. years of 1-minute bars) would hold millions of rows in memory and block the event
  * loop inside one synchronous backtest. Same default as the synchronous backtestV2 endpoint.
  */
-export const MAX_JOB_CANDLES = Number.parseInt(process.env.MAX_JOB_CANDLES ?? "50000", 10);
+const MAX_JOB_CANDLES = Number.parseInt(process.env.MAX_JOB_CANDLES ?? "50000", 10);
 
 export class JobCandleLimitError extends Error {
   constructor(readonly limit: number) {

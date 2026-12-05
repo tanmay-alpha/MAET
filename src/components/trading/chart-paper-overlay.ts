@@ -83,6 +83,7 @@ export function extractPaperOverlay(
       stopLoss: pendingEntry.stopLossPrice ? Number(pendingEntry.stopLossPrice) : undefined,
       takeProfit: pendingEntry.takeProfitPrice ? Number(pendingEntry.takeProfitPrice) : undefined,
       side: pendingEntry.side === "SELL" ? "SHORT" : "LONG",
+      pending: true,
     };
   }
 

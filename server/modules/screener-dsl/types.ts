@@ -20,7 +20,7 @@ export interface Token {
   end: number;
 }
 
-export class TokenizeError extends Error {
+class TokenizeError extends Error {
   constructor(message: string, public pos: number) {
     super(message);
     this.name = "TokenizeError";

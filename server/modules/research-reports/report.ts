@@ -33,7 +33,7 @@ const ENGINE_DEFAULT_SLIPPAGE_BPS = 5;
 const ENGINE_DEFAULT_FIXED_FEE_BPS = 10;
 const ENGINE_DEFAULT_CAPITAL = 100_000;
 
-export const REPRODUCIBILITY_HASH_SCOPE =
+const REPRODUCIBILITY_HASH_SCOPE =
   "sha256 of the canonical JSON (keys sorted at every depth) of the `reproducible` section";
 
 export interface StoredJob {
@@ -169,7 +169,7 @@ export function effectiveCostAssumptions(execution: Partial<StrategyExecutionCon
 }
 
 /** Capital the run started with: the job's override, else the definition's, else the engine default. */
-export function effectiveInitialCapital(job: Pick<StoredJob, "initialCapital">, definition: unknown): number {
+function effectiveInitialCapital(job: Pick<StoredJob, "initialCapital">, definition: unknown): number {
   return num(job.initialCapital) ?? finiteOrNull(executionOf(definition).initialCapital) ?? ENGINE_DEFAULT_CAPITAL;
 }
 

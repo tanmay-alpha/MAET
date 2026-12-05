@@ -62,7 +62,7 @@ export type CorporateActionIngestionDeps = {
   now: () => Date;
 };
 
-export const corporateActionIngestionDeps: CorporateActionIngestionDeps = {
+const corporateActionIngestionDeps: CorporateActionIngestionDeps = {
   fetchEvents: getCorporateActions,
   loadCompanyIds,
   upsertRows: upsertCorporateActions,

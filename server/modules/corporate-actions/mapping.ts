@@ -2,7 +2,7 @@ import type { CorporateActionEvent } from "@shared/types";
 import type { corporateActions } from "../../db/schema";
 
 /** `corporate_actions.source` of every row this ingestion writes. */
-export const CORPORATE_ACTION_SOURCE = "yahoo";
+const CORPORATE_ACTION_SOURCE = "yahoo";
 
 export type CorporateActionRow = typeof corporateActions.$inferInsert & {
   symbol: string;

@@ -136,7 +136,7 @@ async function createAccountIfMissing(tx: PaperTransaction, userId: string, init
   });
 }
 
-export class PostgresPaperWriteRepository implements PaperTradingWriteRepository {
+class PostgresPaperWriteRepository implements PaperTradingWriteRepository {
   constructor(readonly tx: PaperTransaction) {}
 
   async ensureAccountForUpdate(params: {
@@ -444,7 +444,7 @@ export class PostgresPaperWriteRepository implements PaperTradingWriteRepository
   }
 }
 
-export class PostgresPaperReadRepository implements PaperTradingReadRepository {
+class PostgresPaperReadRepository implements PaperTradingReadRepository {
   constructor(readonly db: PaperDatabase) {}
 
   async getState(params: { userId: string; initialCash: number }): Promise<PaperTradingState> {

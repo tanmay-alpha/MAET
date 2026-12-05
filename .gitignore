@@ -12,7 +12,6 @@ package-lock.json
 dist
 dist-ssr
 .output
-.vinxi
 .tanstack/**
 .nitro
 *.local
@@ -23,10 +22,6 @@ dist-ssr
 .env.local
 .env.production
 .env.*.local
-
-# Wrangler / Cloudflare
-.wrangler/
-.dev.vars
 
 # Editor directories and files
 .vscode/*
@@ -55,10 +50,6 @@ tmp/
 .tmp/
 *.tsbuildinfo
 .eslintcache
-.turbo/
-
-# Local docs / checklists
-docs/smoke-test-checklist.md
 
 # Old phase, prompt, report, and duplicate contract files
 *phase*.md

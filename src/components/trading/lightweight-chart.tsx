@@ -74,6 +74,8 @@ export interface PaperOverlayState {
   stopLoss?: number;
   takeProfit?: number;
   unrealizedPnL?: number;
+  /** The line is a resting entry order, not an open position. */
+  pending?: boolean;
   side?: "LONG" | "SHORT";
 }
 
@@ -638,7 +640,9 @@ export function LightweightChart({
         lineWidth: 2,
         lineStyle: LineStyle.Solid,
         axisLabelVisible: true,
-        title: `POS ${paperOverlay.side || ""} @ ${formatInr(paperOverlay.averageEntryPrice)}`,
+        title: paperOverlay.pending
+          ? `PENDING ${paperOverlay.side === "SHORT" ? "SELL" : "BUY"} @ ${formatInr(paperOverlay.averageEntryPrice)}`
+          : `POS ${paperOverlay.side || ""} @ ${formatInr(paperOverlay.averageEntryPrice)}`,
       });
       newLines.push(entryLine);
     }

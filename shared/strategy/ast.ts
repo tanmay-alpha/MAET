@@ -301,12 +301,12 @@ export function unsupportedStrategyFeatures(
 // AST utilities
 // ============================================================
 
-export function countConditions(node: StrategyRuleGroup | StrategyCondition): number {
+function countConditions(node: StrategyRuleGroup | StrategyCondition): number {
   if (node.kind === "CONDITION") return 1;
   return node.children.reduce((acc, child) => acc + countConditions(child), 0);
 }
 
-export function maxDepth(node: StrategyRuleGroup | StrategyCondition, current = 0): number {
+function maxDepth(node: StrategyRuleGroup | StrategyCondition, current = 0): number {
   if (node.kind === "CONDITION") return current;
   return Math.max(...node.children.map((c) => maxDepth(c, current + 1)));
 }

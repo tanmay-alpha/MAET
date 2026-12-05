@@ -10,7 +10,7 @@ export const MAX_API_BODY_BYTES = 256 * 1024;
  * too, since their size cannot be checked up front; browsers and the tRPC
  * client always send Content-Length for JSON bodies.
  */
-export const bodyLimitMiddleware = defineEventHandler((event) => {
+const bodyLimitMiddleware = defineEventHandler((event) => {
   if (!event.path.startsWith("/api/")) return;
   const contentLength = getRequestHeader(event, "content-length");
   if (contentLength === undefined) {

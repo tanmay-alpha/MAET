@@ -14,9 +14,9 @@ import {
 // Operand schemas
 // ============================================================
 
-export const PriceFieldSchema = z.enum(["OPEN", "HIGH", "LOW", "CLOSE", "HL2", "HLC3", "OHLC4"]);
-export const MarketFieldSchema = z.enum(["VOLUME", "RELATIVE_VOLUME", "GAP_PERCENT", "DAY_CHANGE_PERCENT"]);
-export const IndicatorTypeSchema = z.enum([
+const PriceFieldSchema = z.enum(["OPEN", "HIGH", "LOW", "CLOSE", "HL2", "HLC3", "OHLC4"]);
+const MarketFieldSchema = z.enum(["VOLUME", "RELATIVE_VOLUME", "GAP_PERCENT", "DAY_CHANGE_PERCENT"]);
+const IndicatorTypeSchema = z.enum([
   "SMA", "EMA", "RSI",
   "MACD_LINE", "MACD_SIGNAL", "MACD_HISTOGRAM",
   "BOLLINGER_UPPER", "BOLLINGER_MIDDLE", "BOLLINGER_LOWER",
@@ -26,31 +26,31 @@ export const IndicatorTypeSchema = z.enum([
 
 const LagSchema = z.number().int().min(0).max(MAX_LAG).optional();
 
-export const PriceOperandSchema = z.object({
+const PriceOperandSchema = z.object({
   kind: z.literal("PRICE"),
   field: PriceFieldSchema,
   lag: LagSchema,
 });
 
-export const MarketOperandSchema = z.object({
+const MarketOperandSchema = z.object({
   kind: z.literal("MARKET"),
   field: MarketFieldSchema,
   lag: LagSchema,
 });
 
-export const IndicatorOperandSchema = z.object({
+const IndicatorOperandSchema = z.object({
   kind: z.literal("INDICATOR"),
   indicator: IndicatorTypeSchema,
   params: z.record(z.string(), z.number()),
   lag: LagSchema,
 });
 
-export const ConstantOperandSchema = z.object({
+const ConstantOperandSchema = z.object({
   kind: z.literal("CONSTANT"),
   value: z.number().finite(),
 });
 
-export const StrategyOperandSchema = z.discriminatedUnion("kind", [
+const StrategyOperandSchema = z.discriminatedUnion("kind", [
   PriceOperandSchema,
   MarketOperandSchema,
   IndicatorOperandSchema,
@@ -61,7 +61,7 @@ export const StrategyOperandSchema = z.discriminatedUnion("kind", [
 // Operator schema
 // ============================================================
 
-export const StrategyOperatorSchema = z.enum([
+const StrategyOperatorSchema = z.enum([
   "GREATER_THAN", "GREATER_THAN_OR_EQUAL", "LESS_THAN", "LESS_THAN_OR_EQUAL",
   "EQUAL_WITH_TOLERANCE", "CROSS_ABOVE", "CROSS_BELOW",
   "RISING", "FALLING", "BETWEEN", "OUTSIDE",
@@ -72,7 +72,7 @@ export const StrategyOperatorSchema = z.enum([
 // Condition schema
 // ============================================================
 
-export const StrategyConditionSchema = z.object({
+const StrategyConditionSchema = z.object({
   kind: z.literal("CONDITION"),
   id: z.string().min(1),
   left: StrategyOperandSchema,
@@ -86,7 +86,7 @@ export const StrategyConditionSchema = z.object({
 // Rule group schema (recursive — Zod lazy)
 // ============================================================
 
-export const LogicalCombinatorSchema = z.enum(["AND", "OR"]);
+const LogicalCombinatorSchema = z.enum(["AND", "OR"]);
 
 export type StrategyRuleGroupInput = {
   kind: "GROUP";
@@ -96,7 +96,7 @@ export type StrategyRuleGroupInput = {
   children: Array<StrategyRuleGroupInput | z.infer<typeof StrategyConditionSchema>>;
 };
 
-export const StrategyRuleGroupSchema: z.ZodType<StrategyRuleGroupInput> = z.lazy(() =>
+const StrategyRuleGroupSchema: z.ZodType<StrategyRuleGroupInput> = z.lazy(() =>
   z.object({
     kind: z.literal("GROUP"),
     id: z.string().min(1),
@@ -110,12 +110,12 @@ export const StrategyRuleGroupSchema: z.ZodType<StrategyRuleGroupInput> = z.lazy
 // Universe schema
 // ============================================================
 
-export const UniverseTypeSchema = z.enum([
+const UniverseTypeSchema = z.enum([
   "SINGLE_SYMBOL", "WATCHLIST", "SAVED_SCREENER",
   "VERIFIED_INDEX", "VERIFIED_SECTOR", "CUSTOM_SYMBOL_LIST",
 ]);
 
-export const StrategyUniverseSchema = z.object({
+const StrategyUniverseSchema = z.object({
   type: UniverseTypeSchema,
   symbolOrId: z.string().min(1).max(100),
   customSymbols: z.array(z.string().min(1).max(20)).max(MAX_CUSTOM_SYMBOLS).optional(),
@@ -126,12 +126,12 @@ export const StrategyUniverseSchema = z.object({
 // Risk configuration schema
 // ============================================================
 
-export const PositionSizingMethodSchema = z.enum([
+const PositionSizingMethodSchema = z.enum([
   "FIXED_QUANTITY", "FIXED_CAPITAL", "PERCENT_OF_EQUITY",
   "RISK_PER_TRADE", "VOLATILITY_TARGET",
 ]);
 
-export const StrategyRiskConfigSchema = z.object({
+const StrategyRiskConfigSchema = z.object({
   sizingMethod: PositionSizingMethodSchema,
   sizeValue: z.number().positive().finite(),
   stopLossPercent: z.number().positive().finite().optional(),
@@ -156,11 +156,11 @@ export const StrategyRiskConfigSchema = z.object({
 // Execution configuration schema
 // ============================================================
 
-export const FillPolicySchema = z.enum(["NEXT_BAR_OPEN", "ON_CLOSE"]);
-export const IntrabarPolicySchema = z.enum(["CONSERVATIVE", "STOP_FIRST", "TARGET_FIRST"]);
-export const FeeModelTypeSchema = z.enum(["NONE", "FIXED_BPS", "VOLUME_AWARE"]);
+const FillPolicySchema = z.enum(["NEXT_BAR_OPEN", "ON_CLOSE"]);
+const IntrabarPolicySchema = z.enum(["CONSERVATIVE", "STOP_FIRST", "TARGET_FIRST"]);
+const FeeModelTypeSchema = z.enum(["NONE", "FIXED_BPS", "VOLUME_AWARE"]);
 
-export const StrategyExecutionConfigSchema = z.object({
+const StrategyExecutionConfigSchema = z.object({
   fillPolicy: FillPolicySchema.default("NEXT_BAR_OPEN"),
   intrabarPolicy: IntrabarPolicySchema.default("CONSERVATIVE"),
   feeModel: FeeModelTypeSchema,
@@ -184,7 +184,7 @@ export const StrategyExecutionConfigSchema = z.object({
 // ============================================================
 
 // LONG_SHORT parses here but StrategyDefinitionSchema rejects it (unsupportedStrategyFeatures).
-export const StrategyDirectionSchema = z.enum(["LONG_ONLY", "SHORT_ONLY", "LONG_SHORT"]);
+const StrategyDirectionSchema = z.enum(["LONG_ONLY", "SHORT_ONLY", "LONG_SHORT"]);
 
 // ============================================================
 // Full strategy definition schema

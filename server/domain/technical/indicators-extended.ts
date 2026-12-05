@@ -57,7 +57,7 @@ function calculateStdDev(data: number[], period: number): Series {
 // 1. TREND INDICATORS (25+ indicators)
 // ---------------------------------------------------------------------------
 
-export function calculateWMA(data: Series, period: number): Series {
+function calculateWMA(data: Series, period: number): Series {
   const weightSum = (period * (period + 1)) / 2;
   return data.map((_, i) => {
     if (i < period - 1) return null;
@@ -71,7 +71,7 @@ export function calculateWMA(data: Series, period: number): Series {
   });
 }
 
-export function calculateHMA(data: number[], period: number): Series {
+function calculateHMA(data: number[], period: number): Series {
   const halfPeriod = Math.floor(period / 2);
   const sqrtPeriod = Math.floor(Math.sqrt(period));
 
@@ -87,7 +87,7 @@ export function calculateHMA(data: number[], period: number): Series {
   return calculateWMA(diff, sqrtPeriod);
 }
 
-export function calculateDEMA(data: number[], period: number): Series {
+function calculateDEMA(data: number[], period: number): Series {
   const ema1 = computeEMA(data, period);
   const ema2 = applyToDefined(ema1, period, computeEMA);
   return data.map((_, i) => {
@@ -97,7 +97,7 @@ export function calculateDEMA(data: number[], period: number): Series {
   });
 }
 
-export function calculateTEMA(data: number[], period: number): Series {
+function calculateTEMA(data: number[], period: number): Series {
   const ema1 = computeEMA(data, period);
   const ema2 = applyToDefined(ema1, period, computeEMA);
   const ema3 = applyToDefined(ema2, period, computeEMA);
@@ -109,7 +109,7 @@ export function calculateTEMA(data: number[], period: number): Series {
   });
 }
 
-export function calculateKAMA(data: number[], period: number = 10, fastSpan: number = 2, slowSpan: number = 30): Series {
+function calculateKAMA(data: number[], period: number = 10, fastSpan: number = 2, slowSpan: number = 30): Series {
   const result: Series = new Array(data.length).fill(null);
   if (data.length <= period) return result;
 
@@ -132,7 +132,7 @@ export function calculateKAMA(data: number[], period: number = 10, fastSpan: num
   return result;
 }
 
-export function calculateALMA(data: number[], period: number = 9, offset: number = 0.85, sigma: number = 6): Series {
+function calculateALMA(data: number[], period: number = 9, offset: number = 0.85, sigma: number = 6): Series {
   const m = offset * (period - 1);
   const s = period / sigma;
   const weights: number[] = [];
@@ -154,7 +154,7 @@ export function calculateALMA(data: number[], period: number = 9, offset: number
   });
 }
 
-export function calculateVWMA(prices: number[], volumes: number[], period: number): Series {
+function calculateVWMA(prices: number[], volumes: number[], period: number): Series {
   const result: Series = [];
   let pvSum = 0;
   let volSum = 0;
@@ -173,13 +173,13 @@ export function calculateVWMA(prices: number[], volumes: number[], period: numbe
   return result;
 }
 
-export function calculateZLEMA(data: number[], period: number): Series {
+function calculateZLEMA(data: number[], period: number): Series {
   const lag = Math.floor((period - 1) / 2);
   const deLagged: Series = data.map((v, i) => (i < lag ? null : v + (v - data[i - lag])));
   return applyToDefined(deLagged, period, computeEMA);
 }
 
-export function calculateMcGinleyDynamic(data: number[], period: number): Series {
+function calculateMcGinleyDynamic(data: number[], period: number): Series {
   // Seeded with the canonical EMA's first value (SMA of the first `period` closes).
   const result: Series = computeEMA(data, period).map((v, i) => (i === period - 1 ? v : null));
   let mcG = result[period - 1];
@@ -191,7 +191,7 @@ export function calculateMcGinleyDynamic(data: number[], period: number): Series
   return result;
 }
 
-export function calculateParabolicSAR(high: number[], low: number[], acceleration: number = 0.02, maxAcceleration: number = 0.2): number[] {
+function calculateParabolicSAR(high: number[], low: number[], acceleration: number = 0.02, maxAcceleration: number = 0.2): number[] {
   const sar: number[] = [];
   if (high.length === 0) return sar;
 
@@ -249,7 +249,7 @@ export function calculateParabolicSAR(high: number[], low: number[], acceleratio
 // 2. MOMENTUM OSCILLATORS (25+ indicators)
 // ---------------------------------------------------------------------------
 
-export function calculateStochRSI(rsiValues: Series, period: number = 14, kPeriod: number = 3, dPeriod: number = 3) {
+function calculateStochRSI(rsiValues: Series, period: number = 14, kPeriod: number = 3, dPeriod: number = 3) {
   const stochRsi: Series = rsiValues.map((rsi, i) => {
     if (rsi === null || i < period - 1) return null;
     const values = rsiValues.slice(i - period + 1, i + 1).filter((v): v is number => v !== null);
@@ -265,7 +265,7 @@ export function calculateStochRSI(rsiValues: Series, period: number = 14, kPerio
   return { k, d };
 }
 
-export function calculateCCI(high: number[], low: number[], close: number[], period: number = 20): Series {
+function calculateCCI(high: number[], low: number[], close: number[], period: number = 20): Series {
   const tp = close.map((c, i) => (high[i] + low[i] + c) / 3);
   const smaTP = computeSMA(tp, period);
 
@@ -279,7 +279,7 @@ export function calculateCCI(high: number[], low: number[], close: number[], per
   });
 }
 
-export function calculateWilliamsR(high: number[], low: number[], close: number[], period: number = 14): Series {
+function calculateWilliamsR(high: number[], low: number[], close: number[], period: number = 14): Series {
   return close.map((c, i) => {
     if (i < period - 1) return null;
     const highestHigh = Math.max(...high.slice(i - period + 1, i + 1));
@@ -289,7 +289,7 @@ export function calculateWilliamsR(high: number[], low: number[], close: number[
   });
 }
 
-export function calculateAwesomeOscillator(high: number[], low: number[]): Series {
+function calculateAwesomeOscillator(high: number[], low: number[]): Series {
   const medianPrices = high.map((h, i) => (h + low[i]) / 2);
   const sma5 = computeSMA(medianPrices, 5);
   const sma34 = computeSMA(medianPrices, 34);
@@ -300,7 +300,7 @@ export function calculateAwesomeOscillator(high: number[], low: number[]): Serie
   });
 }
 
-export function calculateFisherTransform(high: number[], low: number[], period: number = 9): Series {
+function calculateFisherTransform(high: number[], low: number[], period: number = 9): Series {
   const result: Series = new Array(high.length).fill(null);
   let prevValue = 0;
   let prevFisher = 0;
@@ -324,7 +324,7 @@ export function calculateFisherTransform(high: number[], low: number[], period: 
   return result;
 }
 
-export function calculateChandeMomentumOscillator(close: number[], period: number = 9): Series {
+function calculateChandeMomentumOscillator(close: number[], period: number = 9): Series {
   return close.map((_, i) => {
     if (i < period) return null;
     let gains = 0;
@@ -343,7 +343,7 @@ export function calculateChandeMomentumOscillator(close: number[], period: numbe
 // 3. VOLATILITY INDICATORS (15+ indicators)
 // ---------------------------------------------------------------------------
 
-export function calculateKeltnerChannels(high: number[], low: number[], close: number[], atrPeriod: number = 10, emaPeriod: number = 20, multiplier: number = 1.5) {
+function calculateKeltnerChannels(high: number[], low: number[], close: number[], atrPeriod: number = 10, emaPeriod: number = 20, multiplier: number = 1.5) {
   const middle = computeEMA(close, emaPeriod);
   const atr = computeATR(close.map((c, i) => ({ high: high[i], low: low[i], close: c })), atrPeriod);
   const upper: Series = [];
@@ -362,7 +362,7 @@ export function calculateKeltnerChannels(high: number[], low: number[], close: n
 // 4. VOLUME & MONEY FLOW (15+ indicators)
 // ---------------------------------------------------------------------------
 
-export function calculateOBV(close: number[], volume: number[]): number[] {
+function calculateOBV(close: number[], volume: number[]): number[] {
   const obv: number[] = [];
   if (close.length === 0) return obv;
 
@@ -380,7 +380,7 @@ export function calculateOBV(close: number[], volume: number[]): number[] {
   return obv;
 }
 
-export function calculateChaikinMoneyFlow(high: number[], low: number[], close: number[], volume: number[], period: number = 21): Series {
+function calculateChaikinMoneyFlow(high: number[], low: number[], close: number[], volume: number[], period: number = 21): Series {
   const mfv = close.map((c, i) => {
     const den = high[i] - low[i];
     const multiplier = den === 0 ? 0 : ((c - low[i]) - (high[i] - c)) / den;
@@ -395,7 +395,7 @@ export function calculateChaikinMoneyFlow(high: number[], low: number[], close: 
   });
 }
 
-export function calculateMFI(high: number[], low: number[], close: number[], volume: number[], period: number = 14): Series {
+function calculateMFI(high: number[], low: number[], close: number[], volume: number[], period: number = 14): Series {
   const tp = close.map((c, i) => (high[i] + low[i] + c) / 3);
 
   return tp.map((_, i) => {
@@ -420,7 +420,7 @@ export function calculateMFI(high: number[], low: number[], close: number[], vol
 // 5. SUPPORT/RESISTANCE & PIVOTS (5+ methods)
 // ---------------------------------------------------------------------------
 
-export function calculatePivotPoints(high: number, low: number, close: number) {
+function calculatePivotPoints(high: number, low: number, close: number) {
   const p = (high + low + close) / 3;
 
   // Standard (Classic)
@@ -461,7 +461,7 @@ export function calculatePivotPoints(high: number, low: number, close: number) {
 // 6. MATHEMATICAL & STATISTICAL INDICATORS (15+ indicators)
 // ---------------------------------------------------------------------------
 
-export function calculateLinearRegression(data: number[], period: number) {
+function calculateLinearRegression(data: number[], period: number) {
   const slope: Series = [];
   const intercept: Series = [];
   const r2: Series = [];
@@ -504,7 +504,7 @@ export function calculateLinearRegression(data: number[], period: number) {
   return { slope, intercept, r2 };
 }
 
-export function calculateZScore(data: number[], period: number): Series {
+function calculateZScore(data: number[], period: number): Series {
   const sma = computeSMA(data, period);
   const std = calculateStdDev(data, period);
 

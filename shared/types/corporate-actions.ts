@@ -8,7 +8,7 @@ const IsoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "expected YYYY-MM-
  * are not the per-share amount paid at the time. The original amount is not
  * in the response.
  */
-export const DividendEventSchema = z.object({
+const DividendEventSchema = z.object({
   kind: z.literal("dividend"),
   /** Ex-date, exchange-local (IST) calendar date. */
   exDate: IsoDateSchema,
@@ -22,7 +22,7 @@ export const DividendEventSchema = z.object({
  * Yahoo reports NSE bonus issues as splits (a 1:1 bonus is 2:1), so the two
  * cannot be told apart from this source.
  */
-export const SplitEventSchema = z.object({
+const SplitEventSchema = z.object({
   kind: z.literal("split"),
   exDate: IsoDateSchema,
   numerator: z.number().finite().positive(),

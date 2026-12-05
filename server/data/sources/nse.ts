@@ -1,7 +1,7 @@
 import { AppError, UpstreamDegradedError, UpstreamPermanentError } from "@shared/types/errors";
 import { getLogger } from "../../infra/logger";
 
-export { UpstreamDegradedError, UpstreamPermanentError };
+export { UpstreamDegradedError };
 
 const log = getLogger().child({ source: "nse" });
 

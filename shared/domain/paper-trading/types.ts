@@ -13,14 +13,14 @@ export const PaperAccountStatusSchema = z.enum([
 ]);
 export type PaperAccountStatus = z.infer<typeof PaperAccountStatusSchema>;
 
-export const PaperOrderSideSchema = z.enum(["BUY", "SELL"]);
+const PaperOrderSideSchema = z.enum(["BUY", "SELL"]);
 export type PaperOrderSide = z.infer<typeof PaperOrderSideSchema>;
 
 /**
  * STOP_LOSS_MARKET is the protective exit of a bracket: once the stop trades it fills at
  * the triggering price, so a gap through the stop still exits. It is not user-placeable.
  */
-export const PaperOrderTypeSchema = z.enum([
+const PaperOrderTypeSchema = z.enum([
   "MARKET",
   "LIMIT",
   "STOP_LOSS_LIMIT",
@@ -28,7 +28,7 @@ export const PaperOrderTypeSchema = z.enum([
 ]);
 export type PaperOrderType = z.infer<typeof PaperOrderTypeSchema>;
 
-export const PaperOrderStatusSchema = z.enum([
+const PaperOrderStatusSchema = z.enum([
   "PENDING",
   "TRIGGERED",
   "PARTIALLY_FILLED",
@@ -231,97 +231,3 @@ export function formatValidationError(error: z.ZodError): string {
   const field = issue.path.join(".");
   return field ? `${field}: ${issue.message}` : issue.message;
 }
-
-const LegacyFiniteNumberSchema = z.number().finite();
-
-export const LegacyPaperPositionSchema = z
-  .object({
-    symbol: z.string().trim().min(1),
-    quantity: LegacyFiniteNumberSchema.optional(),
-    qty: LegacyFiniteNumberSchema.optional(),
-    averagePrice: LegacyFiniteNumberSchema.optional(),
-    avgPrice: LegacyFiniteNumberSchema.optional(),
-    marginLocked: LegacyFiniteNumberSchema.nonnegative().optional(),
-    unrealisedPnl: LegacyFiniteNumberSchema.optional(),
-    unrealizedPnl: LegacyFiniteNumberSchema.optional(),
-    realisedPnl: LegacyFiniteNumberSchema.optional(),
-    realizedPnl: LegacyFiniteNumberSchema.optional(),
-    updatedAt: IsoDateSchema.optional(),
-  })
-  .refine(
-    (position) =>
-      position.quantity !== undefined || position.qty !== undefined,
-    {
-      message: "Legacy position quantity is required",
-    }
-  )
-  .refine(
-    (position) =>
-      position.averagePrice !== undefined || position.avgPrice !== undefined,
-    {
-      message: "Legacy position average price is required",
-    }
-  );
-export type LegacyPaperPosition = z.infer<
-  typeof LegacyPaperPositionSchema
->;
-
-export const LegacyPaperOrderSchema = z
-  .object({
-    id: z.string().min(1),
-    symbol: z.string().trim().min(1),
-    side: PaperOrderSideSchema,
-    quantity: LegacyFiniteNumberSchema.optional(),
-    qty: LegacyFiniteNumberSchema.optional(),
-    type: PaperOrderTypeSchema,
-    status: z.string().optional(),
-    limitPrice: OptionalPositivePriceSchema,
-    stopPrice: OptionalPositivePriceSchema,
-    triggeredAt: IsoDateSchema.optional(),
-    filledQuantity: LegacyFiniteNumberSchema.nonnegative().optional(),
-    filledQty: LegacyFiniteNumberSchema.nonnegative().optional(),
-    averageFillPrice: OptionalPositivePriceSchema,
-    averagePrice: OptionalPositivePriceSchema,
-    stopLossPrice: OptionalPositivePriceSchema,
-    takeProfitPrice: OptionalPositivePriceSchema,
-    trailingDistance: OptionalPositivePriceSchema,
-    trailingHighWatermark: OptionalPositivePriceSchema,
-    trailingHwm: OptionalPositivePriceSchema,
-    trailingLowWatermark: OptionalPositivePriceSchema,
-    trailingLwm: OptionalPositivePriceSchema,
-    trailingIsPercent: z.boolean().optional(),
-    isTrailingPercent: z.boolean().optional(),
-    createdAt: IsoDateSchema.optional(),
-    placedAt: IsoDateSchema.optional(),
-    updatedAt: IsoDateSchema.optional(),
-    rejectionReason: z.string().optional(),
-    rejectReason: z.string().optional(),
-    parentOrderId: z.string().min(1).optional(),
-    quoteSource: MarketDataSourceSchema.optional(),
-    quoteQuality: MarketDataQualitySchema.optional(),
-    quoteTimestamp: IsoDateSchema.optional(),
-    referencePrice: OptionalPositivePriceSchema,
-  })
-  .refine((order) => order.quantity !== undefined || order.qty !== undefined, {
-    message: "Legacy order quantity is required",
-  });
-export type LegacyPaperOrder = z.infer<typeof LegacyPaperOrderSchema>;
-
-export const LegacyPaperAccountSchema = z.object({
-  version: z.number().optional(),
-  initialCash: LegacyFiniteNumberSchema.positive().optional(),
-  cash: LegacyFiniteNumberSchema,
-  allocatedMargin: LegacyFiniteNumberSchema.nonnegative().optional(),
-  maintenanceMargin: LegacyFiniteNumberSchema.nonnegative().optional(),
-  realisedPnl: LegacyFiniteNumberSchema.optional(),
-  realizedPnl: LegacyFiniteNumberSchema.optional(),
-  status: z.string().optional(),
-  isLocked: z.boolean().optional(),
-  lockReason: z.string().optional(),
-  lockedAt: IsoDateSchema.optional(),
-  liquidationCompletedAt: IsoDateSchema.optional(),
-  positions: z.array(LegacyPaperPositionSchema),
-  orders: z.array(LegacyPaperOrderSchema).optional(),
-  fills: z.array(z.unknown()).optional(),
-});
-export type LegacyPaperAccount = z.infer<typeof LegacyPaperAccountSchema>;

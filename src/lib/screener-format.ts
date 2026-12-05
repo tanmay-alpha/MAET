@@ -60,7 +60,7 @@ export function formatMetric(
 }
 
 /** Display names of the `fieldAvailability` keys the server reports missing-data exclusions under. */
-export const METRIC_LABELS: Record<string, string> = {
+const METRIC_LABELS: Record<string, string> = {
   price: "Price",
   changePct: "Change",
   volume: "Volume",

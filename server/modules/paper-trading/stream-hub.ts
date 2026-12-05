@@ -22,7 +22,7 @@ export class PaperStreamUnavailableError extends Error {
 }
 
 /** SUBSCRIBE may have to wait for the subscriber's first connection (TCP, TLS, AUTH, ready check). */
-export const PAPER_STREAM_SUBSCRIBE_TIMEOUT_MS = 5_000;
+const PAPER_STREAM_SUBSCRIBE_TIMEOUT_MS = 5_000;
 
 export interface PaperStreamHubOptions {
   /** Opens the shared subscriber connection; called once, on first use. */

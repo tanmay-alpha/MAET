@@ -60,7 +60,7 @@ function hash32(text: string): number {
 }
 
 /** mulberry32: small, fast, deterministic uniform [0, 1) generator. */
-export function createRng(seed: number): () => number {
+function createRng(seed: number): () => number {
   let state = seed >>> 0;
   return () => {
     state = (state + 0x6d2b79f5) >>> 0;

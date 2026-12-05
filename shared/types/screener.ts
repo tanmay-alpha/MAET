@@ -18,7 +18,7 @@ export const CriterionFieldSchema = z.enum([
 ]);
 export type CriterionField = z.infer<typeof CriterionFieldSchema>;
 
-export const CriterionOpSchema = z.enum(["eq", "gt", "lt", "gte", "lte", "between"]);
+const CriterionOpSchema = z.enum(["eq", "gt", "lt", "gte", "lte", "between"]);
 export type CriterionOp = z.infer<typeof CriterionOpSchema>;
 
 export const CriterionLeafSchema = z.object({

@@ -18,7 +18,7 @@ import { normalizeUsgs, normalizeWorldBank, WORLD_BANK_INDICATORS } from "./adap
 import { createSourceCache } from "./cache";
 import { createSpacedQueue, requestJson, sleep, type WorldFetch } from "./http";
 
-export const WORLD_URLS = {
+const WORLD_URLS = {
   usgs: "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson",
   eonet: EONET_EVENTS_URL,
   worldBank: "https://api.worldbank.org/v2/country/IN;US;CN;EMU;JP;GB/indicator/",

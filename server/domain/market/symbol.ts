@@ -12,7 +12,7 @@ export type MarketSymbol = {
   exchange: "NSE" | "BSE";
 };
 
-export const INDEX_SYMBOLS: readonly MarketSymbol[] = [
+const INDEX_SYMBOLS: readonly MarketSymbol[] = [
   { symbol: "NIFTY50", ticker: "^NSEI", exchange: "NSE" },
   { symbol: "BANKNIFTY", ticker: "^NSEBANK", exchange: "NSE" },
   { symbol: "SENSEX", ticker: "^BSESN", exchange: "BSE" },

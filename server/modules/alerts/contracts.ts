@@ -14,7 +14,7 @@ export const CreatableAlertTypeSchema = z.enum([
 ]);
 export type CreatableAlertType = z.infer<typeof CreatableAlertTypeSchema>;
 
-export const HistoricalAlertTypeSchema = z.enum([
+const HistoricalAlertTypeSchema = z.enum([
   "PRICE_ABOVE",
   "PRICE_BELOW",
   "PERCENT_CHANGE_ABOVE",
@@ -30,7 +30,7 @@ export const HistoricalAlertTypeSchema = z.enum([
 ]);
 export type HistoricalAlertType = z.infer<typeof HistoricalAlertTypeSchema>;
 
-export const AlertTypeSchema = HistoricalAlertTypeSchema;
+const AlertTypeSchema = HistoricalAlertTypeSchema;
 export type AlertType = z.infer<typeof AlertTypeSchema>;
 
 export function isSupportedAlertType(type: string): type is CreatableAlertType {
@@ -75,7 +75,7 @@ const VolumeAboveConfigSchema = z.object({
   mode: AlertModeSchema.default("one_time"),
 });
 
-export const CreatableAlertConfigSchema = z.discriminatedUnion("type", [
+const CreatableAlertConfigSchema = z.discriminatedUnion("type", [
   PriceAboveConfigSchema,
   PriceBelowConfigSchema,
   PercentChangeAboveConfigSchema,

@@ -55,7 +55,7 @@ export function financialYearStart(date: string): number {
 
 export const financialYearLabel = (start: number) => `FY ${start}-${String(start + 1).slice(-2)}`;
 
-export function addDays(date: string, days: number): string {
+function addDays(date: string, days: number): string {
   const shifted = new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000);
   return shifted.toISOString().slice(0, 10);
 }

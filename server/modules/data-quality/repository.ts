@@ -15,7 +15,7 @@ import type { BarValues, StructuralProbe } from "./evaluator";
 /** Daily bars as consumers read them: the candles table, timeframe "1d". */
 const DAILY_TIMEFRAME = "1d";
 /** Invalid-bar examples returned per symbol. */
-export const INVALID_SAMPLES_PER_SYMBOL = 3;
+const INVALID_SAMPLES_PER_SYMBOL = 3;
 /** Most symbols the "active" universe reads. */
 export const ACTIVE_UNIVERSE_CAP = 200;
 

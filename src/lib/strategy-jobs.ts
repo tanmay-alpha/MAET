@@ -121,7 +121,7 @@ export interface WalkForwardWindowView {
 // ============================================================
 
 /** How often job lists are refetched while any job is still queued or running. */
-export const ACTIVE_JOB_POLL_MS = 2_000;
+const ACTIVE_JOB_POLL_MS = 2_000;
 
 export function isActiveJob(status: string): boolean {
   return status === "QUEUED" || status === "RUNNING";
@@ -168,7 +168,7 @@ export function describeJobError(error: unknown): JobErrorDescription {
 // ============================================================
 
 /** yyyy-mm-dd (UTC) for date inputs. */
-export function toDateInput(date: Date): string {
+function toDateInput(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
@@ -192,7 +192,7 @@ export function jobWindowToIso(window: { from: string; to: string }): { from: st
 // ============================================================
 
 /** Values per parameter the API accepts (SweepParameterSchema). */
-export const MAX_VALUES_PER_PARAMETER = 10;
+const MAX_VALUES_PER_PARAMETER = 10;
 /** Combinations a sweep may request (strategyOptimisation.createSweep). */
 export const MAX_SWEEP_COMBINATIONS = 500;
 /** Combinations the walk-forward engine optimises per window; extra combinations are ignored. */

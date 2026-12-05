@@ -97,7 +97,7 @@ export interface StrategyJobRunner {
   stop(): Promise<void>;
 }
 
-export const DEFAULT_JOB_TIME_BUDGET_MS = 15 * 60 * 1000;
+const DEFAULT_JOB_TIME_BUDGET_MS = 15 * 60 * 1000;
 
 export function createStrategyJobRunner(options: StrategyJobRunnerOptions = {}): StrategyJobRunner {
   const kinds = options.kinds ?? (Object.keys(STRATEGY_JOB_HANDLERS) as backtests.StrategyJobKind[]);

@@ -18,7 +18,7 @@ export interface ReadinessContext {
   schemaMap?: Record<string, boolean>;
 }
 
-export function isEnvFlagEnabled(envVarName: string): boolean {
+function isEnvFlagEnabled(envVarName: string): boolean {
   const val = process.env[envVarName];
   if (!val) return false;
   return val.toLowerCase() === "true" || val === "1";
@@ -26,7 +26,7 @@ export function isEnvFlagEnabled(envVarName: string): boolean {
 
 let cachedTableMap: { map: Record<string, boolean>; timestamp: number } | null = null;
 
-export async function checkDatabaseTablesExist(): Promise<Record<string, boolean>> {
+async function checkDatabaseTablesExist(): Promise<Record<string, boolean>> {
   const now = Date.now();
   if (cachedTableMap && now - cachedTableMap.timestamp < 30000) {
     return cachedTableMap.map;
