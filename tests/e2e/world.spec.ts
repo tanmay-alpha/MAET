@@ -38,7 +38,7 @@ test("world: public panels render, source timestamps and years remain visible, f
   const macro = page.getByRole("region", { name: "Macro snapshot", exact: true });
   await expect(macro.getByRole("row", { name: /India/ })).toContainText("6.50%");
   await expect(macro.getByRole("row", { name: /India/ })).toContainText("2024");
-  await expect(macro).toContainText("World Bank · updated 10:30 IST");
+  await expect(macro).toContainText("World Bank · updated 07 Nov 10:30 IST");
   await feed
     .getByRole("group", { name: "Feed categories" })
     .getByRole("button", { name: "Earthquakes", exact: true })
@@ -69,7 +69,7 @@ test("world: stale payload stays useful and Retry fetches the source again", asy
   };
   await page.goto("/world");
   const feed = page.getByRole("region", { name: "Event feed", exact: true });
-  await expect(feed).toContainText("Showing data from 12:00; source unavailable");
+  await expect(feed).toContainText("Showing data from 07 Nov 12:00 IST; source unavailable");
   await expect(feed.getByRole("button", { name: /offshore Japan/ })).toBeVisible();
   api.worldEvents.sources[0] = {
     source: "USGS",
@@ -78,7 +78,7 @@ test("world: stale payload stays useful and Retry fetches the source again", asy
   };
   await feed.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(feed).not.toContainText("source unavailable");
-  await expect(feed).toContainText("USGS · updated 13:00 IST");
+  await expect(feed).toContainText("USGS · updated 07 Nov 13:00 IST");
 });
 
 test("world: empty observations are explicit instead of fabricated", async ({ page, api }) => {
@@ -106,7 +106,7 @@ function serverCannotReachUpstreams(api: MockApi) {
 }
 
 const BROWSER_FOOTER = (source: string) =>
-  new RegExp(`${source} · fetched by your browser · updated \\d{2}:\\d{2} IST`);
+  new RegExp(`${source} · fetched by your browser · updated \\d{2} [A-Z][a-z]{2} \\d{2}:\\d{2} IST`);
 
 test("world: sources the server cannot reach are fetched once by the browser and merged", async ({
   page,
@@ -126,7 +126,7 @@ test("world: sources the server cannot reach are fetched once by the browser and
   await expect(feed.getByRole("button", { name: /offshore Japan/ })).toBeVisible();
   await expect(feed.locator("footer")).toContainText(BROWSER_FOOTER("NASA EONET"));
   await expect(feed.locator("footer")).toContainText(BROWSER_FOOTER("GDELT"));
-  await expect(feed.locator("footer")).toContainText("USGS · updated 12:00 IST");
+  await expect(feed.locator("footer")).toContainText("USGS · updated 07 Nov 12:00 IST");
   await expect(feed).not.toContainText("ETIMEDOUT");
   await expect(feed).not.toContainText("Upstream request timed out");
   const map = page.getByRole("region", { name: "World map", exact: true });

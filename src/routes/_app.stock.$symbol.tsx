@@ -186,12 +186,15 @@ function StockDetail() {
     [showCorporateActions, corporateActions.data, chartData],
   );
 
-  if (detailQuery.isLoading) return <div className="flex h-full items-center justify-center text-sm text-muted-foreground">Loading stored company intelligence…</div>;
+  if (detailQuery.isLoading) return <div role="status" className="flex h-full items-center justify-center text-sm text-muted-foreground">Loading {symbol}…</div>;
   if (!detail) return (
-    <div className="flex h-full items-center justify-center p-8 text-center"><div>
+    <div className="flex h-full items-center justify-center p-8 text-center"><div role="alert">
       <div className="text-lg font-semibold">Company data unavailable</div>
-      <p className="mt-2 text-sm text-muted-foreground">{detailQuery.error instanceof Error ? detailQuery.error.message : "The company could not be loaded."}</p>
-      <button type="button" className="mt-4 rounded border border-border px-3 py-2 text-sm" onClick={() => navigate({ to: "/screener" })}>Back to screener</button>
+      <p className="mt-2 text-sm text-muted-foreground">We couldn't load {symbol}. Check the symbol, or try again in a moment.</p>
+      <div className="mt-4 flex flex-wrap justify-center gap-2">
+        <button type="button" disabled={detailQuery.isFetching} className="rounded bg-primary px-3 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50" onClick={() => void detailQuery.refetch()}>{detailQuery.isFetching ? "Retrying…" : "Try again"}</button>
+        <button type="button" className="rounded border border-border px-3 py-2 text-sm hover:bg-accent" onClick={() => navigate({ to: "/screener" })}>Back to screener</button>
+      </div>
       </div>
     </div>
   );
@@ -228,11 +231,11 @@ function StockDetail() {
       <main className="min-w-0 flex-1 overflow-auto p-3 sm:p-5">
         {activeTab === "overview" && <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
           <section className="overflow-hidden rounded-xl border border-border bg-panel/30">
-            <div className="flex items-center justify-between border-b border-border px-4 py-3"><div><h2 className="text-sm font-semibold">Price history · 1Y daily</h2><p className="text-[11px] text-muted-foreground">{historySource ? `Source: ${sourceName(historySource)}` : "Loading candles…"}</p></div>
-              <div className="flex items-center gap-2"><CorporateActionsToggle enabled={showCorporateActions} onToggle={() => setShowCorporateActions((on) => !on)} />
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3"><div><h2 className="text-sm font-semibold">Price history · 1Y daily</h2><p className="text-[11px] text-muted-foreground">{historySource ? `Source: ${sourceName(historySource)}` : fallbackCandles.isError ? "Price history unavailable" : "Loading price history…"}</p></div>
+              <div className="flex flex-wrap items-center gap-2"><CorporateActionsToggle enabled={showCorporateActions} onToggle={() => setShowCorporateActions((on) => !on)} />
               <button type="button" onClick={() => navigate({ to: `/chart/${symbol}` })} className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-xs hover:bg-accent"><BarChart3 className="h-3.5 w-3.5" />Full chart</button></div></div>
             {chartData.length > 1 ? <LazyCandlestickChart data={chartData} ariaLabel={`${symbol} daily price chart`} height={380} chartState={chartState} onChartStateChange={setChartState} drawingTool={null} indicators={{ sma: false, ema: false, rsi: false, macd: false, volume: true }} corporateActions={placedCorporateActions} /> :
-              <div className="flex h-[380px] items-center justify-center text-xs text-muted-foreground">{detail.availability.history.reason}</div>}
+              <div className="flex h-[380px] items-center justify-center px-4 text-center text-xs text-muted-foreground">{!detail.candles.length && fallbackCandles.isLoading ? "Loading price history…" : detail.availability.history.reason}</div>}
             {showCorporateActions && chartData.length > 1 && <CorporateActionsStatus data={corporateActions.data} isError={corporateActions.isError} placed={placedCorporateActions} />}
           </section>
           <aside className="space-y-4">
@@ -240,7 +243,7 @@ function StockDetail() {
               <dl className="mt-3 space-y-2 text-xs">{[["Sector", detail.master.sector], ["Industry", detail.master.industry], ["Cap bucket", detail.master.marketCapBucket === "unknown" ? undefined : detail.master.marketCapBucket], ["Yahoo symbol", detail.master.yahooSymbol], ["BSE code", detail.master.bseCode]].map(([label, value]) => <div key={label} className="flex justify-between gap-3"><dt className="text-muted-foreground">{label}</dt><dd className="text-right font-mono">{value || <Missing reason={label === "BSE code" ? "BSE code not yet verified" : `${label} unavailable from stored sources`} />}</dd></div>)}</dl>
             </div>
             <div className="rounded-xl border border-border bg-panel/40 p-4"><div className="flex items-center gap-2 text-xs font-semibold"><ShieldCheck className="h-4 w-4 text-bull" />Data provenance</div>
-              <div className="mt-3 space-y-2 text-[11px] text-muted-foreground"><p>Master: NSE official company list</p><p>Quote: {quote ? quoteSourceLabel(quote.source, liveQuote?.delayed !== false) : "unavailable"}{quoteAsOf ? ` · ${new Date(quoteAsOf).toLocaleString("en-IN")}` : ""}</p><p>Fundamentals: {detail.fundamentals?.source ? sourceName(detail.fundamentals.source) : "no verified snapshot"}</p><p>Statements: {detail.availability.balanceSheet.source ? sourceName(detail.availability.balanceSheet.source) : "no verified snapshot"}</p></div>
+              <div className="mt-3 space-y-2 text-[11px] text-muted-foreground"><p>Master: NSE official company list</p><p>Quote: {quote ? quoteSourceLabel(quote.source, liveQuote?.delayed !== false) : "unavailable"}{quoteAsOf ? ` · ${new Date(quoteAsOf).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" })} IST` : ""}</p><p>Fundamentals: {detail.fundamentals?.source ? sourceName(detail.fundamentals.source) : "no verified snapshot"}</p><p>Statements: {detail.availability.balanceSheet.source ? sourceName(detail.availability.balanceSheet.source) : "no verified snapshot"}</p></div>
             </div>
             <a href={getTradingViewUrl(symbol)} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-2 rounded-lg border border-border bg-panel px-3 py-2 text-xs hover:bg-accent">Open TradingView <ExternalLink className="h-3.5 w-3.5" /></a>
           </aside>
@@ -248,12 +251,12 @@ function StockDetail() {
         </div>}
 
         {(activeTab === "balance_sheet" || activeTab === "income_statement" || activeTab === "cash_flow") && <section>
-          <div className="mb-4 flex items-center justify-between"><div><h2 className="text-lg font-semibold">{TABS.find((tab) => tab.id === activeTab)?.label}</h2><p className="mt-1 text-xs text-muted-foreground">Normalized stored financial periods; no estimated values</p></div>
-            <div className="flex rounded border border-border bg-panel p-0.5">{(["annual", "quarterly"] as const).map((period) => <button key={period} type="button" onClick={() => setPeriodType(period)} className={`rounded px-3 py-1.5 text-xs capitalize ${periodType === period ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}>{period}</button>)}</div></div>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-semibold">{TABS.find((tab) => tab.id === activeTab)?.label}</h2><p className="mt-1 text-xs text-muted-foreground">Reported financial periods as stored; no estimated values</p></div>
+            <div role="group" aria-label="Statement period" className="flex rounded border border-border bg-panel p-0.5">{(["annual", "quarterly"] as const).map((period) => <button key={period} type="button" aria-pressed={periodType === period} onClick={() => setPeriodType(period)} className={`rounded px-3 py-1.5 text-xs capitalize ${periodType === period ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}>{period}</button>)}</div></div>
           <StatementTable statements={statements} tab={activeTab} reason={statementAvailability?.reason ?? "Statement unavailable from the verified stored source"} />
         </section>}
 
-        {activeTab === "ratios" && <section><div className="mb-4"><h2 className="text-lg font-semibold">Verified ratios</h2><p className="mt-1 text-xs text-muted-foreground">Computed or sourced server-side; unavailable values remain blank.</p></div>
+        {activeTab === "ratios" && <section><div className="mb-4"><h2 className="text-lg font-semibold">Verified ratios</h2><p className="mt-1 text-xs text-muted-foreground">Computed or sourced from stored data; unavailable values show as —.</p></div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{RATIO_FIELDS.map(([field, label, mode]) => {
             const value = detail.fundamentals?.[field];
             return <div key={field} className="rounded-lg border border-border bg-panel/40 p-4"><div className="text-[10px] uppercase tracking-wider text-muted-foreground">{label}</div><div className="mt-2 font-mono text-lg font-semibold">{typeof value === "number" ? formatNumber(value, mode) : <Missing reason={`${label} unavailable: no defensible stored value`} />}</div></div>;

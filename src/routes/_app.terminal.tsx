@@ -35,7 +35,10 @@ const INTERVAL_CONFIG: Record<string, { timeframe: MarketCandle["tf"]; range: st
 };
 const WATCHLIST_SYMBOLS = WATCHLIST.map((item) => item.symbol);
 
-const inr = (value: number) => `₹${value.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+const inr = (value: number) => `₹${value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const price = (value: number) => value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const stamp = (value: string | Date) =>
+  new Date(value).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" });
 
 /** One account summary figure; a skeleton (no digits) until the account has loaded. */
 function AccountFigure({ label, value, className = "text-xs font-semibold text-foreground" }: {
@@ -58,6 +61,19 @@ function Terminal() {
   const { activeSymbol: active, context, setSymbolContext } = useActiveSymbol();
   const [interval, setInterval] = useState("5m");
   const [activeTab, setActiveTab] = useState<"positions" | "orders" | "history">("positions");
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const runRowAction = async (id: string, action: () => Promise<unknown>, failure: string) => {
+    setBusyId(id);
+    setActionError(null);
+    try {
+      await action();
+    } catch (error) {
+      setActionError(error instanceof Error && error.message ? error.message : failure);
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   const current = useMemo(() => {
     return WATCHLIST.find((item) => item.symbol === active) || { symbol: active, name: active };
@@ -68,6 +84,7 @@ function Terminal() {
 
   const { quoteMap } = useMarketQuotes(quoteSymbols);
   const { status, account, positions, orders, fills, placeOrder, cancelOrder, resetAccount, isTradingAvailable } = usePaperAccount();
+  const pendingOrders = orders.filter((o: PaperOrderRow) => o.status === "PENDING" || o.status === "TRIGGER_PENDING");
 
   const liveQuote = quoteMap.get(active);
   const intervalConfig = INTERVAL_CONFIG[interval];
@@ -240,7 +257,7 @@ function Terminal() {
               <span className="font-bold text-foreground">{current.symbol}</span>
               <span className="text-muted-foreground hidden sm:inline">{current.name}</span>
               {currentPrice !== undefined && (
-                <span className="font-mono font-semibold text-foreground">₹{currentPrice.toFixed(2)}</span>
+                <span className="font-mono font-semibold text-foreground">₹{price(currentPrice)}</span>
               )}
               {currentChange !== undefined && (
                 <span className={`font-mono text-[11px] font-medium ${currentChange >= 0 ? "text-bull" : "text-bear"}`}>
@@ -376,7 +393,7 @@ function Terminal() {
                 }`}
               >
                 <ClipboardList className="h-3.5 w-3.5" />
-                Pending Orders ({orders.filter((o: PaperOrderRow) => o.status === "PENDING" || o.status === "TRIGGER_PENDING").length})
+                Pending Orders ({pendingOrders.length})
               </button>
               <button
                 onClick={() => setActiveTab("history")}
@@ -390,8 +407,17 @@ function Terminal() {
             </div>
 
             <div className="flex-1 overflow-auto p-2">
-              {activeTab === "positions" && (
-                <table className="w-full text-[11px] font-mono tabular-nums text-left">
+              {actionError && (
+                <p role="alert" className="mb-2 rounded border border-bear/40 bg-bear/10 px-3 py-1.5 text-[11px] text-bear">
+                  {actionError}
+                </p>
+              )}
+              {activeTab === "positions" && (positions.length === 0 ? (
+                <p className="px-3 py-10 text-center text-[11px] text-muted-foreground">
+                  No open positions. Place an order to execute a trade.
+                </p>
+              ) : (
+                <table className="w-full min-w-[640px] text-[11px] font-mono tabular-nums text-left">
                   <thead>
                     <tr className="text-[10px] uppercase text-muted-foreground border-b border-border">
                       <th className="px-3 py-1.5">Symbol</th>
@@ -421,39 +447,37 @@ function Terminal() {
                             </span>
                           </td>
                           <td className="px-3 py-2 text-right">{Math.abs(pos.totalShares)}</td>
-                          <td className="px-3 py-2 text-right">₹{avgPrice.toFixed(2)}</td>
-                          <td className="px-3 py-2 text-right">₹{ltp.toFixed(2)}</td>
+                          <td className="px-3 py-2 text-right">₹{price(avgPrice)}</td>
+                          <td className="px-3 py-2 text-right">₹{price(ltp)}</td>
                           <td className={`px-3 py-2 text-right font-bold ${pnl >= 0 ? "text-bull" : "text-bear"}`}>
-                            {pnl >= 0 ? "+" : ""}₹{pnl.toFixed(2)}
+                            {pnl >= 0 ? "+" : "-"}₹{price(Math.abs(pnl))}
                           </td>
-                          <td className="px-3 py-2 text-right">₹{Number(pos.marginLocked).toFixed(2)}</td>
+                          <td className="px-3 py-2 text-right">₹{price(Number(pos.marginLocked))}</td>
                           <td className="px-3 py-2 text-right">
                             <button
+                              type="button"
                               onClick={() => {
-                                void placeOrder(buildClosePositionOrder(pos));
+                                void runRowAction(pos.id, () => placeOrder(buildClosePositionOrder(pos)), "Could not close the position. Please try again.");
                               }}
-                              disabled={!isTradingAvailable}
+                              disabled={!isTradingAvailable || busyId !== null}
                               className="rounded bg-bear hover:bg-bear/90 text-white px-2 py-0.5 text-[10px] font-semibold transition disabled:opacity-50"
                             >
-                              Close Position
+                              {busyId === pos.id ? "Closing…" : "Close Position"}
                             </button>
                           </td>
                         </tr>
                       );
                     })}
-                    {positions.length === 0 && (
-                      <tr>
-                        <td colSpan={7} className="px-3 py-10 text-center text-muted-foreground font-sans">
-                          No open positions. Place an order to execute a trade.
-                        </td>
-                      </tr>
-                    )}
                   </tbody>
                 </table>
-              )}
+              ))}
 
-              {activeTab === "orders" && (
-                <table className="w-full text-[11px] font-mono tabular-nums text-left">
+              {activeTab === "orders" && (pendingOrders.length === 0 ? (
+                <p className="px-3 py-10 text-center text-[11px] text-muted-foreground">
+                  No pending orders. Limit and stop orders waiting to trigger appear here.
+                </p>
+              ) : (
+                <table className="w-full min-w-[680px] text-[11px] font-mono tabular-nums text-left">
                   <thead>
                     <tr className="text-[10px] uppercase text-muted-foreground border-b border-border">
                       <th className="px-3 py-1.5">Placed At</th>
@@ -467,12 +491,10 @@ function Terminal() {
                     </tr>
                   </thead>
                   <tbody>
-                    {orders
-                      .filter((o: PaperOrderRow) => o.status === "PENDING" || o.status === "TRIGGER_PENDING")
-                      .map((o: PaperOrderRow) => (
+                    {pendingOrders.map((o: PaperOrderRow) => (
                         <tr key={o.id} className="border-b border-border hover:bg-accent/40 transition-colors">
                           <td className="px-3 py-2 text-muted-foreground">
-                            {new Date(o.placedAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}
+                            {stamp(o.placedAt)}
                           </td>
                           <td className="px-3 py-2 font-sans font-semibold text-foreground">{o.symbol}</td>
                           <td className="px-3 py-2 text-right">
@@ -481,34 +503,33 @@ function Terminal() {
                             </span>
                           </td>
                           <td className="px-3 py-2 text-right">{o.type}</td>
-                          <td className="px-3 py-2 text-right">₹{o.limitPrice ? Number(o.limitPrice).toFixed(2) : o.stopPrice ? Number(o.stopPrice).toFixed(2) : "MKT"}</td>
+                          <td className="px-3 py-2 text-right">{o.limitPrice ? `₹${price(Number(o.limitPrice))}` : o.stopPrice ? `₹${price(Number(o.stopPrice))}` : "MKT"}</td>
                           <td className="px-3 py-2 text-right">{o.qty}</td>
-                          <td className="px-3 py-2 text-right font-semibold text-amber-500">{o.status}</td>
+                          <td className="px-3 py-2 text-right font-semibold text-amber-500">{o.status === "TRIGGER_PENDING" ? "AWAITING TRIGGER" : o.status}</td>
                           <td className="px-3 py-2 text-right">
                             <button
                               type="button"
-                              onClick={() => cancelOrder(o.id)}
-                              disabled={!isTradingAvailable}
+                              onClick={() => {
+                                void runRowAction(o.id, () => cancelOrder(o.id), "Could not cancel the order. Please try again.");
+                              }}
+                              disabled={!isTradingAvailable || busyId !== null}
                               className="rounded bg-panel-elevated hover:bg-bear hover:text-white px-2 py-0.5 text-[10px] font-medium transition disabled:opacity-50 disabled:hover:bg-panel-elevated disabled:hover:text-current"
                             >
-                              Cancel
+                              {busyId === o.id ? "Cancelling…" : "Cancel"}
                             </button>
                           </td>
                         </tr>
                       ))}
-                    {orders.filter((o: PaperOrderRow) => o.status === "PENDING" || o.status === "TRIGGER_PENDING").length === 0 && (
-                      <tr>
-                        <td colSpan={8} className="px-3 py-10 text-center text-muted-foreground font-sans">
-                          No pending orders.
-                        </td>
-                      </tr>
-                    )}
                   </tbody>
                 </table>
-              )}
+              ))}
 
-              {activeTab === "history" && (
-                <table className="w-full text-[11px] font-mono tabular-nums text-left">
+              {activeTab === "history" && (fills.length === 0 ? (
+                <p className="px-3 py-10 text-center text-[11px] text-muted-foreground">
+                  No fills yet. Executed trades will appear here.
+                </p>
+              ) : (
+                <table className="w-full min-w-[680px] text-[11px] font-mono tabular-nums text-left">
                   <thead>
                     <tr className="text-[10px] uppercase text-muted-foreground border-b border-border">
                       <th className="px-3 py-1.5">Executed At</th>
@@ -525,27 +546,20 @@ function Terminal() {
                     {fills.map((f: PaperFillRow) => (
                       <tr key={f.id} className="border-b border-border hover:bg-accent/40 transition-colors">
                         <td className="px-3 py-2 text-muted-foreground">
-                          {new Date(f.executedAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}
+                          {stamp(f.executedAt)}
                         </td>
                         <td className="px-3 py-2 font-sans font-semibold text-foreground">{f.symbol}</td>
                         <td className="px-3 py-2 text-right">{f.side}</td>
                         <td className="px-3 py-2 text-right">{f.quantity}</td>
-                        <td className="px-3 py-2 text-right">₹{Number(f.fillPrice).toFixed(2)}</td>
-                        <td className="px-3 py-2 text-right">₹{Number(f.slippage).toFixed(2)}</td>
-                        <td className="px-3 py-2 text-right">₹{Number(f.fees).toFixed(2)}</td>
+                        <td className="px-3 py-2 text-right">₹{price(Number(f.fillPrice))}</td>
+                        <td className="px-3 py-2 text-right">₹{price(Number(f.slippage))}</td>
+                        <td className="px-3 py-2 text-right">₹{price(Number(f.fees))}</td>
                         <td className="px-3 py-2 text-right text-muted-foreground">{f.executionReason}</td>
                       </tr>
                     ))}
-                    {fills.length === 0 && (
-                      <tr>
-                        <td colSpan={8} className="px-3 py-10 text-center text-muted-foreground font-sans">
-                          No execution fills recorded yet.
-                        </td>
-                      </tr>
-                    )}
                   </tbody>
                 </table>
-              )}
+              ))}
             </div>
           </div>}
         </div>

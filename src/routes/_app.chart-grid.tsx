@@ -29,7 +29,7 @@ function ChartCard({ symbol, onRemove }: { symbol: string; onRemove: () => void 
       <div className="flex items-center justify-between border-b border-border bg-panel px-3 py-1.5">
         <div className="flex items-baseline gap-3 font-mono text-xs tabular-nums">
           <Link to="/chart/$symbol" params={{ symbol }} className="font-semibold text-primary hover:underline">{symbol}</Link>
-          <span>{latest ? latest.close.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—"}</span>
+          <span>{latest ? `₹${latest.close.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "—"}</span>
           {changePct !== undefined && (
             <span className={changePct >= 0 ? "text-bull" : "text-bear"} title="Change over the 5 days shown">
               {changePct >= 0 ? "+" : ""}{changePct.toFixed(2)}% 5D
@@ -41,9 +41,16 @@ function ChartCard({ symbol, onRemove }: { symbol: string; onRemove: () => void 
           <button type="button" onClick={onRemove} aria-label={`Remove ${symbol} from chart grid`} className="text-muted-foreground hover:text-bear"><X className="h-3.5 w-3.5" /></button>
         </div>
       </div>
-      {candles.isError
-        ? <p className="px-4 py-6 text-center text-xs text-muted-foreground">Candles for {symbol} are unavailable right now.</p>
-        : <MiniCandlestickChart candles={bars} height={230} />}
+      {candles.isError && bars.length === 0 ? (
+        <div role="alert" className="flex h-[230px] flex-col items-center justify-center gap-3 px-4 text-center text-xs text-muted-foreground">
+          <p>Candles for {symbol} are unavailable right now.</p>
+          <button type="button" onClick={() => void candles.refetch()} disabled={candles.isFetching} className="rounded border border-border px-3 py-1.5 text-foreground hover:bg-accent disabled:opacity-50">
+            {candles.isFetching ? "Retrying…" : "Try again"}
+          </button>
+        </div>
+      ) : candles.isSuccess && bars.length === 0 ? (
+        <p className="flex h-[230px] items-center justify-center px-4 text-center text-xs text-muted-foreground">No 15-minute bars for {symbol} in the last 5 days.</p>
+      ) : <MiniCandlestickChart candles={bars} height={230} />}
       <div className="flex items-center justify-between border-t border-border px-3 py-1 text-[10px] text-muted-foreground">
         <span>15m bars</span>
         <span className="inline-flex items-center gap-1.5">{candles.isFetching && <RefreshCw className="h-3 w-3 animate-spin" />}{source}</span>
@@ -88,7 +95,7 @@ function ChartGrid() {
             setNotice(`${company.symbol} added.`);
           }} />
           {/* Below lg the grid is one column, so the column choice only applies on wide screens. */}
-          <div className="hidden shrink-0 items-center rounded border border-border bg-background p-0.5 text-xs lg:flex">{([2, 3] as const).map((value) => <button key={value} type="button" onClick={() => setColumns(value)} className={`rounded px-2.5 py-1 ${columns === value ? "bg-accent text-foreground" : "text-muted-foreground"}`}>{value} columns</button>)}</div>
+          <div role="group" aria-label="Grid columns" className="hidden shrink-0 items-center rounded border border-border bg-background p-0.5 text-xs lg:flex">{([2, 3] as const).map((value) => <button key={value} type="button" aria-pressed={columns === value} onClick={() => setColumns(value)} className={`rounded px-2.5 py-1 ${columns === value ? "bg-accent text-foreground" : "text-muted-foreground"}`}>{value} columns</button>)}</div>
         </div>
       </div>
       {notice && <div role="status" className="border-b border-border px-4 py-1.5 text-xs text-muted-foreground">{notice}</div>}

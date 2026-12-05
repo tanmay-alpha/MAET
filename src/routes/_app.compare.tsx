@@ -10,6 +10,7 @@ import { quoteSourceLabel, sourceName } from "@/lib/quote-source";
 import { trpc } from "@/lib/trpc";
 import { useSignedIn } from "@/hooks/use-signed-in";
 import { SignedOutNotice } from "@/components/common/signed-out-notice";
+import { formatIst } from "@/components/data-quality/badges";
 import type { PeerComparisonEntry, PeerMetric } from "../../server/modules/peers/contracts";
 
 export const Route = createFileRoute("/_app/compare")({
@@ -296,6 +297,7 @@ function Compare() {
                 key={tab}
                 type="button"
                 onClick={() => setActiveTab(tab)}
+                aria-pressed={activeTab === tab}
                 className={`shrink-0 whitespace-nowrap px-3 py-2.5 border-b-2 transition-colors ${
                   activeTab === tab
                     ? "border-primary text-primary font-semibold"
@@ -318,6 +320,7 @@ function Compare() {
                   key={r.id}
                   type="button"
                   onClick={() => setSelectedRange(r.id)}
+                  aria-pressed={selectedRange === r.id}
                   className={`rounded px-2 py-0.5 font-medium transition-colors ${
                     selectedRange === r.id
                       ? "bg-primary text-primary-foreground font-semibold"
@@ -334,6 +337,7 @@ function Compare() {
               <button
                 type="button"
                 onClick={() => setChartMode("pct")}
+                aria-pressed={chartMode === "pct"}
                 className={`rounded px-2 py-0.5 font-medium transition-colors ${
                   chartMode === "pct"
                     ? "bg-primary text-primary-foreground font-semibold"
@@ -345,6 +349,7 @@ function Compare() {
               <button
                 type="button"
                 onClick={() => setChartMode("indexed")}
+                aria-pressed={chartMode === "indexed"}
                 className={`rounded px-2 py-0.5 font-medium transition-colors ${
                   chartMode === "indexed"
                     ? "bg-primary text-primary-foreground font-semibold"
@@ -356,6 +361,7 @@ function Compare() {
               <button
                 type="button"
                 onClick={() => setChartMode("price")}
+                aria-pressed={chartMode === "price"}
                 className={`rounded px-2 py-0.5 font-medium transition-colors ${
                   chartMode === "price"
                     ? "bg-primary text-primary-foreground font-semibold"
@@ -388,9 +394,18 @@ function Compare() {
           {!signedIn ? (
             <SignedOutNotice feature="Peer fundamentals" />
           ) : peerQuery.isError ? (
-            <p role="status" className="text-xs text-muted-foreground">Peer fundamentals for {primarySymbol} are unavailable right now.</p>
+            <div role="alert" className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+              <span>Peer fundamentals for {primarySymbol} are unavailable right now.</span>
+              <button type="button" onClick={() => void peerQuery.refetch()} disabled={peerQuery.isFetching} className="rounded border border-border px-2.5 py-1 text-foreground hover:bg-muted disabled:opacity-50">
+                {peerQuery.isFetching ? "Retrying…" : "Try again"}
+              </button>
+            </div>
           ) : !peerData ? (
-            <p className="text-xs text-muted-foreground">Loading peers for {primarySymbol}…</p>
+            <p role="status" className="text-xs text-muted-foreground">Loading peers for {primarySymbol}…</p>
+          ) : !peerData.target && !peerData.peers?.length ? (
+            <p className="rounded border border-border bg-panel px-3 py-6 text-center text-xs text-muted-foreground">
+              No peers with stored fundamentals were found for {primarySymbol}, the first symbol in your list.
+            </p>
           ) : (
           <>
           <div className="mb-3 text-xs text-muted-foreground flex flex-wrap items-center justify-between gap-2">
@@ -450,10 +465,12 @@ function Compare() {
                       <button
                         type="button"
                         onClick={() => toggleSymbol(peer.symbol)}
+                        disabled={!isSelected && symbols.length >= 5}
+                        title={!isSelected && symbols.length >= 5 ? "Up to 5 symbols can be compared" : undefined}
                         className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium transition-colors ${
                           isSelected
                             ? "bg-primary/20 text-primary hover:bg-primary/30"
-                            : "bg-muted text-muted-foreground hover:bg-primary hover:text-primary-foreground"
+                            : "bg-muted text-muted-foreground hover:bg-primary hover:text-primary-foreground disabled:pointer-events-none disabled:opacity-40"
                         }`}
                       >
                         {isSelected ? (
@@ -519,13 +536,13 @@ function Compare() {
                       <td className={`px-4 py-1.5 text-right ${stat.returnPct === null ? "text-muted-foreground" : stat.returnPct >= 0 ? "text-bull" : "text-bear"}`}>
                         {stat.returnPct === null ? "—" : `${stat.returnPct >= 0 ? "+" : ""}${stat.returnPct.toFixed(2)}%`}
                       </td>
-                      <td className="px-4 py-1.5 text-right">{stat.maxDrawdown === null ? "—" : `${stat.maxDrawdown.toFixed(1)}%`}</td>
-                      <td className="px-4 py-1.5 text-right">{stat.volatility === null ? "—" : `${stat.volatility.toFixed(1)}%`}</td>
+                      <td className="px-4 py-1.5 text-right">{stat.maxDrawdown === null ? "—" : `${stat.maxDrawdown.toFixed(2)}%`}</td>
+                      <td className="px-4 py-1.5 text-right">{stat.volatility === null ? "—" : `${stat.volatility.toFixed(2)}%`}</td>
                     </>
                   )}
                   <td className="px-4 py-1.5 text-right">{quote?.volume?.toLocaleString("en-IN") ?? "—"}</td>
                   <td className="px-4 py-1.5 text-right text-muted-foreground">
-                    {quote?.ts ? new Date(quote.ts).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false }) : "—"}
+                    {quote?.ts ? formatIst(quote.ts) : "—"}
                   </td>
                 </tr>
               );

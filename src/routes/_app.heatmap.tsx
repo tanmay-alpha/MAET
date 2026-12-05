@@ -5,6 +5,7 @@ import { useSignedIn } from "@/hooks/use-signed-in";
 import { MarketHeatmap, useHeatmapCells } from "@/components/trading/market-heatmap";
 import { BreadthGauge, useBreadthOverview } from "@/components/trading/breadth-gauge";
 import { NiftyHeatmap, NIFTY_SYMBOLS } from "@/components/landing/nifty-heatmap";
+import { formatIst } from "@/components/data-quality/badges";
 
 export const Route = createFileRoute("/_app/heatmap")({
   head: () => ({ meta: [{ title: "Heatmap — MAET" }] }),
@@ -43,11 +44,7 @@ function Heatmap() {
           <span className="text-xs text-muted-foreground">
             {verified ? `All NSE · ${cells.length.toLocaleString("en-IN")} stocks · tile area by market cap` : "NIFTY 50 · equal tiles"}
           </span>
-          {asOf && (
-            <span className="font-mono text-[11px] text-muted-foreground">
-              as of {new Date(asOf).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: false })}
-            </span>
-          )}
+          {asOf && <span className="font-mono text-[11px] text-muted-foreground">as of {formatIst(asOf)}</span>}
         </div>
         {fallback && <p className="mt-1 text-[11px] text-muted-foreground">{fallbackReason}; showing NIFTY 50 from public quotes.</p>}
       </header>
@@ -56,7 +53,7 @@ function Heatmap() {
         {fallback ? (
           <NiftyHeatmap data={nifty.data} isError={nifty.isError} isPending={nifty.isPending} />
         ) : !verified ? (
-          <p className="text-xs text-muted-foreground">Loading heatmap…</p>
+          <p role="status" className="text-xs text-muted-foreground">Loading heatmap…</p>
         ) : (
           <div className={`grid gap-3 ${breadth ? "lg:grid-cols-[1fr_18rem]" : ""}`}>
             <div className="border border-border bg-panel">

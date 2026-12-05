@@ -747,12 +747,13 @@ function Screener() {
                 value={savedNameDraft}
                 onChange={(event) => setSavedNameDraft(event.target.value)}
                 placeholder="Saved view name"
+                aria-label="Saved view name"
                 maxLength={80}
                 autoFocus
                 className="min-w-0 flex-1 rounded border border-border bg-panel px-3 py-1.5 text-xs outline-none focus:border-primary/60"
               />
               <button type="submit" disabled={!savedNameDraft.trim() || savedAction !== null} className="rounded bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground disabled:opacity-40">
-                Save as new
+                {savedAction === "save-as-new" ? "Saving…" : "Save as new"}
               </button>
               <button type="button" onClick={() => setShowSaveAsNew(false)} className="rounded border border-border px-3 py-1.5 text-xs hover:bg-accent">
                 Cancel
@@ -763,14 +764,14 @@ function Screener() {
           {!signedIn ? (
             <div className="mt-3"><SignedOutNotice feature="Saved screens" /></div>
           ) : savedScreenersError ? (
-            <p className="mt-3 text-xs text-bear">
+            <p role="alert" className="mt-3 text-xs text-bear">
               Saved views unavailable: {savedScreenersError instanceof Error ? savedScreenersError.message : "account storage could not be reached"}
             </p>
           ) : savedScreenersLoading ? (
             <p className="mt-3 text-xs text-muted-foreground">Loading account saved views…</p>
           ) : savedViews.length === 0 ? (
             <p className="mt-3 text-xs text-muted-foreground">
-              No account saved views. Save the current filters, view, sort, and visible columns as a new definition.
+              No account saved views. Use “Save as new” to keep the current filters, view, sort and visible columns.
             </p>
           ) : (
             <div className="mt-3 grid gap-2 lg:grid-cols-2">
@@ -784,6 +785,7 @@ function Screener() {
                         <input
                           value={renameSavedScreenerDraft}
                           onChange={(event) => setRenameSavedScreenerDraft(event.target.value)}
+                          aria-label={`New name for ${definition.name}`}
                           maxLength={80}
                           autoFocus
                           className="min-w-0 flex-1 rounded border border-border bg-panel px-2 py-1 text-xs outline-none focus:border-primary/60"
@@ -828,7 +830,7 @@ function Screener() {
                             disabled={savedAction !== null}
                             className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-[11px] text-muted-foreground hover:text-bear disabled:opacity-40"
                           >
-                            <Trash2 className="h-3 w-3" />Delete
+                            <Trash2 className="h-3 w-3" />{savedAction === `delete:${definition.id}` ? "Deleting…" : "Delete"}
                           </button>
                         </div>
                       </>
@@ -863,6 +865,49 @@ function Screener() {
       </div>
 
       <div className="relative min-w-0 flex-1 overflow-auto">
+        {!companiesQuery.isFetching && visibleCompanies.length === 0 ? (
+          // Outside the wide table so the message stays centred on narrow screens.
+          <div className="px-6 py-16 text-center">
+            <div className="text-sm font-medium">
+              {companiesQuery.isError ? "Couldn't load the company list" : deferredQuery ? `No companies found for '${deferredQuery}'` : "No companies match these filters"}
+            </div>
+            <p className="mt-2 text-xs text-muted-foreground">
+              {companiesQuery.isError
+                ? "The market data service did not respond. Check your connection and try again."
+                : deferredQuery
+                  ? "Check the spelling or try a different symbol, company name or ISIN."
+                  : offline && hasFilter
+                    ? hasQuoteFilter
+                      ? "No companies on this page match the price, change or volume filter. Fundamental filters need the database, which is offline."
+                      : "These filters need stored fundamentals, which are unavailable while the database is offline."
+                    : "Try widening the criteria or clearing filters."
+              }
+            </p>
+            {companiesQuery.isError && (
+              <button type="button" onClick={() => void companiesQuery.refetch()} className="mt-3 rounded border border-border px-3 py-1.5 text-xs hover:bg-accent">Try again</button>
+            )}
+            {!companiesQuery.isError && deferredQuery && (
+              <div className="mt-3">
+                <p className="mb-1 text-xs text-muted-foreground">Try these common symbols:</p>
+                <div className="flex flex-wrap justify-center gap-1">
+                  {["RELIANCE", "HDFCBANK", "TCS", "INFY", "NESTLEIND"].map(symbol => (
+                    <button
+                      key={symbol}
+                      type="button"
+                      onClick={() => setQuery(symbol)}
+                      className="rounded border border-border px-2 py-1 font-mono text-xs hover:bg-accent hover:text-primary"
+                    >
+                      {symbol}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {!companiesQuery.isError && hasFilter && !deferredQuery && (
+              <button type="button" onClick={() => setFilters({})} className="mt-3 rounded border border-border px-3 py-1.5 text-xs hover:bg-accent">Clear filters</button>
+            )}
+          </div>
+        ) : (
         <table className="w-full border-separate border-spacing-0 text-xs">
           <thead className="sticky top-0 z-20 bg-background">
             <tr>
@@ -890,49 +935,9 @@ function Screener() {
               />
             ))}
             {companiesQuery.isFetching && companies.length === 0 && Array.from({ length: 8 }, (_, index) => <tr key={index}>{columns.map((column) => <td key={column.id} className={`border-b border-border/40 px-3 py-3 ${column.cellClass ?? ""}`}><div className="h-4 animate-pulse rounded bg-accent" /></td>)}<td /></tr>)}
-            {!companiesQuery.isFetching && visibleCompanies.length === 0 && (
-              <tr>
-                <td colSpan={columns.length + 1} className="px-6 py-16 text-center">
-                  <div className="text-sm font-medium">
-                    {companiesQuery.isError ? "Screener API unavailable" : deferredQuery ? `No companies found for '${deferredQuery}'` : "No companies match these filters"}
-                  </div>
-                  <p className="mt-2 text-xs text-muted-foreground">
-                    {companiesQuery.isError
-                      ? (companiesQuery.error instanceof Error ? companiesQuery.error.message : "Try again shortly")
-                      : deferredQuery
-                        ? "Check spelling or try a different symbol/name/ISIN."
-                        : companiesQuery.data?.source === "nse-fallback" && hasFilter
-                          ? hasQuoteFilter
-                            ? "No companies on this live page match the price, change, or volume filter. Stored fundamental filters require PostgreSQL snapshots."
-                            : "These filters require stored database snapshots; the NSE identity fallback cannot evaluate them honestly."
-                          : "Try widening the criteria or clearing filters."
-                    }
-                  </p>
-                  {deferredQuery && (
-                    <div className="mt-3">
-                      <p className="text-xs text-muted-foreground mb-1">Try these common symbols:</p>
-                      <div className="flex flex-wrap gap-1 justify-center">
-                        {["RELIANCE", "HDFCBANK", "TCS", "INFY", "NESTLEIND"].map(symbol => (
-                          <button
-                            key={symbol}
-                            type="button"
-                            onClick={() => setQuery(symbol)}
-                            className="rounded border border-border px-2 py-1 text-xs hover:bg-accent hover:text-primary font-mono"
-                          >
-                            {symbol}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                  {hasFilter && !deferredQuery && (
-                    <button type="button" onClick={() => setFilters({})} className="mt-3 rounded border border-border px-3 py-1.5 text-xs hover:bg-accent">Clear filters</button>
-                  )}
-                </td>
-              </tr>
-            )}
           </tbody>
         </table>
+        )}
       </div>
 
       <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-panel px-4 py-1.5 text-[11px] text-muted-foreground">

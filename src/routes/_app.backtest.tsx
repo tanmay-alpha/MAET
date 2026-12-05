@@ -5,7 +5,7 @@ import { trpc } from "@/lib/trpc";
 import { ratioMetric } from "./-backtest-metrics";
 import { EquityLine } from "@/components/strategy/equity-line";
 import { EmptyLine, ErrorLine, MetricGrid, PageHeader, primaryButton, secondaryButton, type MetricItem } from "@/components/strategy/page-chrome";
-import { count, dateTime, decimal, percent, rupees, shortDate, signTone } from "@/components/strategy/format";
+import { count, dateTime, decimal, percent, rupees, shortDate, signedPercent, signTone } from "@/components/strategy/format";
 import { SignedOutNotice } from "@/components/common/signed-out-notice";
 import { useSignedIn } from "@/hooks/use-signed-in";
 
@@ -119,14 +119,14 @@ function Backtest() {
   });
 
   const metrics: MetricItem[] = result ? [
-    { label: "Total return", value: percent(m?.totalReturn), tone: signTone(m?.totalReturn) },
-    { label: "CAGR", value: percent(m?.annualisedReturn), tone: signTone(m?.annualisedReturn) },
+    { label: "Total return", value: signedPercent(m?.totalReturn), tone: signTone(m?.totalReturn) },
+    { label: "Annualised return", value: signedPercent(m?.annualisedReturn), tone: signTone(m?.annualisedReturn) },
     { label: "Max drawdown", value: percent(m?.maxDrawdown), tone: m?.maxDrawdown ? "text-bear" : "" },
     { label: "Sharpe", value: decimal(m?.sharpe) },
     { label: "Sortino", value: decimal(m?.sortino) },
     { label: "Calmar", value: decimal(m?.calmar) },
     { label: "Ulcer index", value: decimal(m?.ulcerIndex) },
-    { label: "Win rate", value: percent(m?.winRate, 1) },
+    { label: "Win rate", value: percent(m?.winRate) },
     ...[ratioMetric("Profit factor", m?.profitFactor), ratioMetric("Payoff ratio", m?.payoffRatio)].map((r) => ({ label: r.label, value: r.value, hint: r.hint })),
     { label: "Trades", value: count(result.trades?.length) },
   ] : [];
@@ -188,7 +188,7 @@ function Backtest() {
                   {shortDate(result.from)} – {shortDate(result.to)} · {count(result.equityCurve?.length)} bars
                 </span>
               </h2>
-              <div className="flex gap-1.5">
+              <div className="flex flex-wrap gap-1.5">
                 <Link
                   to="/chart/$symbol"
                   params={{ symbol: result.symbol }}
@@ -244,7 +244,7 @@ function RunHistory({ signedIn, query }: {
   let body: ReactNode;
   if (query.error) body = <div className="p-3"><ErrorLine title="Could not load past runs" error={query.error} /></div>;
   else if (query.isLoading) body = <EmptyLine>Loading past runs…</EmptyLine>;
-  else if (runs.length === 0) body = <EmptyLine>No saved runs yet. Each run above is saved here.</EmptyLine>;
+  else if (runs.length === 0) body = <EmptyLine>No saved runs yet. Run a backtest above and it will be saved here.</EmptyLine>;
   else {
     body = (
       // relative: the sr-only "Chart" header label is absolutely positioned and would otherwise widen the page.
@@ -255,7 +255,7 @@ function RunHistory({ signedIn, query }: {
               <th className="px-3 py-1.5 text-left font-medium">Symbol</th>
               <th className="px-3 py-1.5 text-left font-medium">Strategy</th>
               <th className="px-3 py-1.5 text-right font-medium">Return</th>
-              <th className="px-3 py-1.5 text-right font-medium">Max DD</th>
+              <th className="px-3 py-1.5 text-right font-medium">Max drawdown</th>
               <th className="px-3 py-1.5 text-right font-medium">Sharpe</th>
               <th className="px-3 py-1.5 text-right font-medium">Trades</th>
               <th className="px-3 py-1.5 text-right font-medium">Run at (IST)</th>
@@ -269,7 +269,7 @@ function RunHistory({ signedIn, query }: {
                 <tr key={r.id} className="hover:bg-accent/30">
                   <td className="px-3 py-1.5 font-mono font-medium">{r.symbol} <span className="font-normal text-muted-foreground">{r.timeframe}</span></td>
                   <td className="px-3 py-1.5">{STRATEGIES[r.strategy] ?? r.strategy}</td>
-                  <td className={`px-3 py-1.5 text-right font-mono ${signTone(rm?.totalReturn)}`}>{percent(rm?.totalReturn)}</td>
+                  <td className={`px-3 py-1.5 text-right font-mono ${signTone(rm?.totalReturn)}`}>{signedPercent(rm?.totalReturn)}</td>
                   <td className="px-3 py-1.5 text-right font-mono text-bear">{percent(rm?.maxDrawdown)}</td>
                   <td className="px-3 py-1.5 text-right font-mono">{decimal(rm?.sharpe)}</td>
                   <td className="px-3 py-1.5 text-right font-mono">{count(r.result?.signalCount)}</td>

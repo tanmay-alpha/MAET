@@ -22,7 +22,7 @@ function WorkspacePage() {
           <h1 className="text-xl font-semibold">Workspace</h1>
           {overview && (
             <span className="font-mono text-xs tabular-nums text-muted-foreground">
-              {overview.watchlistCount} watchlists · {overview.screenerCount} saved screeners · {overview.unreadNotifications} unread
+              {plural(overview.watchlistCount, "watchlist")} · {plural(overview.screenerCount, "saved screener")} · {overview.unreadNotifications} unread
             </span>
           )}
         </header>
@@ -41,4 +41,8 @@ function WorkspacePage() {
       </div>
     </div>
   );
+}
+
+function plural(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }

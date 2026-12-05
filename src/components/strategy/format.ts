@@ -32,6 +32,21 @@ export function percentValue(value: unknown, digits = 2): string {
   return `${n.toFixed(digits)}%`;
 }
 
+/** A return as a fraction (0.1234) with an explicit sign: +12.34%, -3.10%, 0.00%. */
+export function signedPercent(fraction: unknown, digits = 2): string {
+  const n = toNumber(fraction);
+  return n === null ? "—" : signedPercentValue(n * 100, digits);
+}
+
+/** A return already in percent (12.34) with an explicit sign: +12.34%. */
+export function signedPercentValue(value: unknown, digits = 2): string {
+  const n = toNumber(value);
+  if (n === null) return "—";
+  const text = n.toFixed(digits);
+  if (Number(text) === 0) return `${(0).toFixed(digits)}%`;
+  return `${n > 0 ? "+" : ""}${text}%`;
+}
+
 export function decimal(value: unknown, digits = 2): string {
   const n = toNumber(value);
   return n === null ? "—" : n.toFixed(digits);

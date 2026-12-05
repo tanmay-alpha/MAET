@@ -227,7 +227,7 @@ function SettingsTable({ title, rows }: { title: string; rows: Array<[string, st
 }
 
 function VersionsView({ versions }: { versions: VersionRow[] }) {
-  if (versions.length === 0) return <EmptyLine>No saved versions. Save version freezes the current rules so jobs can run them.</EmptyLine>;
+  if (versions.length === 0) return <EmptyLine>No saved versions yet. Use “Save version” to freeze the current rules so jobs can run them.</EmptyLine>;
   return (
     <table className="w-full text-xs">
       <thead className="border-b border-border bg-panel text-muted-foreground">

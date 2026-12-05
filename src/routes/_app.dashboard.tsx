@@ -122,7 +122,7 @@ function Dashboard() {
             {quoteFeedLabel({ isError, delayed, marketPhase })}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             disabled={blockedReason !== null}
@@ -168,7 +168,7 @@ function Dashboard() {
         />
         <StatCard
           icon={Activity}
-          label="Orders status"
+          label="Orders"
           value={figures && String(orders.length)}
           sub={figures && `${filledOrders} filled · ${pendingOrders} pending`}
           trend="flat"
@@ -184,7 +184,7 @@ function Dashboard() {
           </div>
         ) : positions.length > 0 ? (
           <div className="overflow-x-auto">
-            <table className="w-full text-xs font-mono tabular-nums text-left">
+            <table className="w-full min-w-[520px] text-xs font-mono tabular-nums text-left">
               <thead>
                 <tr className="border-b border-border text-[10px] text-muted-foreground uppercase">
                   <th className="py-2">Symbol</th>
@@ -218,10 +218,10 @@ function Dashboard() {
                         </span>
                       </td>
                       <td className="py-2 text-right">{Math.abs(pos.totalShares)}</td>
-                      <td className="py-2 text-right">₹{avgPrice.toFixed(2)}</td>
-                      <td className="py-2 text-right">₹{ltp.toFixed(2)}</td>
+                      <td className="py-2 text-right">{money(avgPrice)}</td>
+                      <td className="py-2 text-right">{money(ltp)}</td>
                       <td className={`py-2 text-right font-bold ${pnl >= 0 ? "text-bull" : "text-bear"}`}>
-                        {pnl >= 0 ? "+" : ""}₹{pnl.toFixed(2)}
+                        {pnl >= 0 ? "+" : "-"}{money(Math.abs(pnl))}
                       </td>
                     </tr>
                   );
@@ -231,7 +231,7 @@ function Dashboard() {
           </div>
         ) : (
           <div className="py-8 text-center text-xs text-muted-foreground">
-            No active positions.
+            No open positions. Use Quick Trade to place your first paper order.
           </div>
         )}
       </div>

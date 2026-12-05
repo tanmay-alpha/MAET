@@ -45,6 +45,8 @@ function formatChange(changePct: number): string {
 export function WatchlistPanel() {
   const {
     watchlists,
+    watchlistsError,
+    refetchWatchlists,
     isLoading,
     createWatchlist,
     renameWatchlist,
@@ -177,7 +179,7 @@ export function WatchlistPanel() {
           />
           <Button type="submit" disabled={!newWatchlistName.trim() || pendingAction !== null}>
             <Plus />
-            Create watchlist
+            {pendingAction === "create" ? "Creating…" : "Create watchlist"}
           </Button>
         </form>
       </div>
@@ -189,11 +191,19 @@ export function WatchlistPanel() {
       )}
 
       {isLoading ? (
-        <div className="p-10 text-center text-sm text-muted-foreground">Loading account workspace…</div>
+        <div role="status" className="p-10 text-center text-sm text-muted-foreground">Loading watchlists…</div>
+      ) : watchlistsError && watchlists.length === 0 ? (
+        <div role="alert" className="p-10 text-center">
+          <h2 className="font-semibold">Watchlists unavailable</h2>
+          <p className="mt-1 text-sm text-muted-foreground">{getErrorMessage(watchlistsError)}</p>
+          <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => void refetchWatchlists()}>
+            Try again
+          </Button>
+        </div>
       ) : watchlists.length === 0 ? (
         <div className="p-10 text-center">
           <h2 className="font-semibold">No watchlists yet</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Create a named list to organise the instruments you research.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Name a list above to organise the instruments you research.</p>
         </div>
       ) : selectedWatchlist ? (
         <>
@@ -254,7 +264,7 @@ export function WatchlistPanel() {
                 <div className="flex items-center gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-2 py-1">
                   <span className="text-xs text-destructive">Delete this list?</span>
                   <Button type="button" size="sm" variant="destructive" onClick={handleDelete} disabled={pendingAction !== null}>
-                    Confirm
+                    {pendingAction === "delete" ? "Deleting…" : "Confirm"}
                   </Button>
                   <Button type="button" size="sm" variant="ghost" onClick={() => setDeleteConfirmationId(null)}>
                     Cancel
@@ -297,7 +307,7 @@ export function WatchlistPanel() {
             </Select>
             <Button type="submit" disabled={!symbol.trim() || pendingAction !== null}>
               <Plus />
-              Add symbol
+              {pendingAction === "add" ? "Adding…" : "Add symbol"}
             </Button>
           </form>
 

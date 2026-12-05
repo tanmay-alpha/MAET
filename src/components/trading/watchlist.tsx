@@ -45,6 +45,9 @@ export function Watchlist({
 
       {/* Watchlist Items List */}
       <div className="flex-1 overflow-y-auto">
+        {items.length === 0 && (
+          <p className="px-3 py-6 text-center text-xs text-muted-foreground">Your watchlist is empty. Search above to add a symbol.</p>
+        )}
         {items.map((item) => {
           const quote = quotes.get(item.symbol);
           const price = quote?.price;
@@ -73,9 +76,9 @@ export function Watchlist({
                   <div className="truncate text-[10px] text-muted-foreground">{item.name}</div>
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1 font-mono tabular-nums">
-                  <span className="text-foreground">{price !== undefined ? `₹${price.toFixed(2)}` : "—"}</span>
-                  <span className={(changePct ?? 0) >= 0 ? "text-bull" : "text-bear"}>
-                    {changePct === undefined ? "—" : `${changePct >= 0 ? "+" : ""}${changePct.toFixed(1)}%`}
+                  <span className="text-foreground">{price !== undefined ? `₹${price.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "—"}</span>
+                  <span className={changePct === undefined ? "text-muted-foreground" : changePct >= 0 ? "text-bull" : "text-bear"}>
+                    {changePct === undefined ? "—" : `${changePct >= 0 ? "+" : ""}${changePct.toFixed(2)}%`}
                   </span>
                 </div>
               </button>
@@ -84,8 +87,9 @@ export function Watchlist({
                 <button
                   type="button"
                   onClick={() => void removeItem(item.symbol)}
-                  className="rounded p-1 text-muted-foreground opacity-0 transition-opacity hover:text-bear focus:opacity-100 group-hover:opacity-100"
+                  className="rounded p-1 text-muted-foreground transition-opacity hover:text-bear focus:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
                   title="Remove from watchlist"
+                  aria-label={`Remove ${item.symbol} from watchlist`}
                 >
                   <Trash2 className="h-3 w-3" />
                 </button>

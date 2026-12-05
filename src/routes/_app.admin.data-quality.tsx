@@ -106,7 +106,9 @@ function DataStatusPage() {
         <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border pb-3">
           <h1 className="text-xl font-semibold">Data status</h1>
           {checkedAt > 0 && (
-            <span className="font-mono text-xs text-muted-foreground">checked {new Date(checkedAt).toLocaleTimeString("en-IN", { hour12: false })}</span>
+            <span className="font-mono text-xs text-muted-foreground">
+              checked {new Date(checkedAt).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour12: false })} IST
+            </span>
           )}
           <button
             type="button"
@@ -117,7 +119,7 @@ function DataStatusPage() {
             className="ml-auto rounded border border-border p-1.5 text-muted-foreground hover:bg-accent"
             aria-label="Check again"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${healthQuery.isFetching || quotesQuery.isFetching ? "animate-spin" : ""}`} />
+            <RefreshCw aria-hidden="true" className={`h-3.5 w-3.5 ${healthQuery.isFetching || quotesQuery.isFetching ? "animate-spin" : ""}`} />
           </button>
         </header>
 
@@ -182,7 +184,7 @@ function DataStatusPage() {
               {isAccessDenied(reliabilityQuery.error) ? "Reliability details are visible to admin accounts only." : "Reliability details are unavailable right now."}
             </p>
           ) : !reliabilityQuery.data ? (
-            <p className="text-xs text-muted-foreground">Loading…</p>
+            <p className="text-xs text-muted-foreground">Loading reliability details…</p>
           ) : (
             <ReliabilityPanel report={reliabilityQuery.data} />
           )}
@@ -203,9 +205,14 @@ function DataStatusPage() {
               {isAccessDenied(batchesQuery.error) ? "Ingestion batches are visible to admin accounts only." : "Ingestion batches are unavailable right now."}
             </p>
           ) : !batchesQuery.data ? (
-            <p className="text-xs text-muted-foreground">Loading…</p>
+            <p className="text-xs text-muted-foreground">Loading ingestion batches…</p>
           ) : (
-            <IngestionBatches batches={batchesQuery.data.recentBatches} onRetryBatch={(batchId) => retryMutation.mutate(batchId)} />
+            <IngestionBatches
+              batches={batchesQuery.data.recentBatches}
+              onRetryBatch={(batchId) => retryMutation.mutate(batchId)}
+              retryingBatchId={retryMutation.isPending ? retryMutation.variables : null}
+              retryError={retryMutation.error}
+            />
           )}
         </Section>
       </div>

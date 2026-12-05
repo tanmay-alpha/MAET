@@ -152,7 +152,7 @@ function RunRow({ job, selected, disabled, onToggle }: {
 }) {
   const { data, error } = trpc.strategyBacktests.getPerformance.useQuery({ jobId: job.id });
   const snap: PerformanceSnapshotRow | null | undefined = data?.snapshot;
-  const missing = error ? "error" : snap === null ? "—" : "…";
+  const missing = error ? "Metrics unavailable" : snap === null ? "—" : "Loading…";
 
   return (
     <tr className={selected ? "bg-accent/50" : "hover:bg-accent/30"}>
