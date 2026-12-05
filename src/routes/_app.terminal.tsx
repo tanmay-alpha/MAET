@@ -486,8 +486,10 @@ function Terminal() {
                           <td className="px-3 py-2 text-right font-semibold text-amber-500">{o.status}</td>
                           <td className="px-3 py-2 text-right">
                             <button
+                              type="button"
                               onClick={() => cancelOrder(o.id)}
-                              className="rounded bg-panel-elevated hover:bg-bear hover:text-white px-2 py-0.5 text-[10px] font-medium transition"
+                              disabled={!isTradingAvailable}
+                              className="rounded bg-panel-elevated hover:bg-bear hover:text-white px-2 py-0.5 text-[10px] font-medium transition disabled:opacity-50 disabled:hover:bg-panel-elevated disabled:hover:text-current"
                             >
                               Cancel
                             </button>

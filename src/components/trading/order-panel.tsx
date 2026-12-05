@@ -21,7 +21,7 @@ export function OrderPanel({
   const [limit, setLimit] = useState(price?.toFixed(2) ?? "");
   const [trigger, setTrigger] = useState("");
   const [type, setType] = useState<TicketOrderType>("MKT");
-  const [message, setMessage] = useState("");
+  const [feedback, setFeedback] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [stopLoss, setStopLoss] = useState("");
@@ -32,7 +32,7 @@ export function OrderPanel({
     if (price) {
       setLimit((currentLimit) => currentLimit || price.toFixed(2));
     }
-    setMessage("");
+    setFeedback(null);
   }, [price, symbol]);
 
   useEffect(() => {
@@ -78,7 +78,7 @@ export function OrderPanel({
 
   const handlePreSubmit = () => {
     if (validationError) {
-      setMessage(validationError);
+      setFeedback({ tone: "error", text: validationError });
       return;
     }
     if (side === "SELL") {
@@ -92,23 +92,24 @@ export function OrderPanel({
     if (!isTradingAvailable || !ticket.ok) return;
 
     setIsSubmitting(true);
-    setMessage("");
+    setFeedback(null);
     setShowConfirmation(false);
 
     try {
       if (!ticket.ok) return;
       const { order } = ticket;
       await placeOrder(order);
-      setMessage(
-        order.type === "MARKET"
-          ? `Market ${side} order placed for ${parsedQty} ${symbol}`
-          : order.type === "LIMIT"
-            ? `Limit ${side} order placed at ₹${order.limitPrice}`
-            : `Stop-loss limit ${side} order placed: trigger ₹${order.stopPrice}, limit ₹${order.limitPrice}`
-      );
+      setFeedback({
+        tone: "success",
+        text:
+          order.type === "MARKET"
+            ? `Market ${side} order placed for ${parsedQty} ${symbol}`
+            : order.type === "LIMIT"
+              ? `Limit ${side} order placed at ₹${order.limitPrice}`
+              : `Stop-loss limit ${side} order placed: trigger ₹${order.stopPrice}, limit ₹${order.limitPrice}`,
+      });
     } catch (err: unknown) {
-      const errorMsg = err instanceof Error ? err.message : "Failed to place order";
-      setMessage(errorMsg);
+      setFeedback({ tone: "error", text: err instanceof Error ? err.message : "Failed to place order" });
     } finally {
       setIsSubmitting(false);
     }
@@ -285,16 +286,17 @@ export function OrderPanel({
         )}
 
         {/* Status Messages */}
-        {message && (
+        {feedback && (
           <div
+            role={feedback.tone === "error" ? "alert" : "status"}
             className={`rounded p-2 text-[11px] flex items-start gap-1.5 ${
-              message.includes("placed") || message.includes("success")
+              feedback.tone === "success"
                 ? "bg-bull/10 text-bull border border-bull/30"
                 : "bg-bear/10 text-bear border border-bear/30"
             }`}
           >
-            {message.includes("placed") ? <CheckCircle2 className="h-3.5 w-3.5 shrink-0 mt-0.5" /> : <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />}
-            <span>{message}</span>
+            {feedback.tone === "success" ? <CheckCircle2 className="h-3.5 w-3.5 shrink-0 mt-0.5" /> : <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />}
+            <span>{feedback.text}</span>
           </div>
         )}
       </div>

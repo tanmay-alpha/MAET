@@ -49,11 +49,17 @@ export async function applyMigrations(options: ApplyMigrationsOptions = {}): Pro
   // Local/CI PostgreSQL lacks Supabase's auth schema and roles; create minimal
   // stand-ins only where they are missing so Supabase's real auth.uid() is
   // never replaced when this runs against production.
-  await sql`CREATE SCHEMA IF NOT EXISTS auth;`;
+  // Existence is checked first: on Supabase `postgres` may lack CREATE on the
+  // auth schema, and Postgres checks that privilege even for IF NOT EXISTS.
   await sql`
-    CREATE TABLE IF NOT EXISTS auth.users (
-      id UUID PRIMARY KEY DEFAULT gen_random_uuid()
-    );
+    DO $do$ BEGIN
+      IF to_regnamespace('auth') IS NULL THEN
+        CREATE SCHEMA auth;
+      END IF;
+      IF to_regclass('auth.users') IS NULL THEN
+        CREATE TABLE auth.users (id UUID PRIMARY KEY DEFAULT gen_random_uuid());
+      END IF;
+    END $do$;
   `;
   await sql`
     DO $do$ BEGIN

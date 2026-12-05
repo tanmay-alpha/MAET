@@ -106,7 +106,7 @@ function Landing() {
                 const quote = indices.quoteMap.get(symbol);
                 return <div key={symbol} className="bg-background px-4 py-4" data-testid="landing-index">
                   <h3 className="text-[10px] tracking-widest text-muted-foreground">{INDEX_NAMES[index]}</h3>
-                  <p className="mt-2 font-mono text-lg tabular-nums">{quote?.price.toLocaleString("en-IN", { maximumFractionDigits: 2 }) ?? "—"}</p>
+                  <p className="mt-2 font-mono text-lg tabular-nums">{quote?.price.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) ?? "—"}</p>
                   <p className={`mt-1 font-mono text-xs tabular-nums ${quote?.changePct === undefined || quote.changePct === 0 ? "text-muted-foreground" : quote.changePct > 0 ? "text-bull" : "text-bear"}`}>{formatChange(quote?.changePct)}</p>
                 </div>;
               })}

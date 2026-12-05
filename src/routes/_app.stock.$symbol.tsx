@@ -67,8 +67,8 @@ function formatNumber(value: number | undefined, mode: "number" | "percent" | "c
   if (value === undefined || !Number.isFinite(value)) return "—";
   if (mode === "percent") return `${(Math.abs(value) <= 1 ? value * 100 : value).toFixed(2)}%`;
   if (mode === "currency") {
-    if (Math.abs(value) >= 10_000_000) return `₹${(value / 10_000_000).toLocaleString("en-IN", { maximumFractionDigits: 2 })} Cr`;
-    return `₹${value.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+    if (Math.abs(value) >= 10_000_000) return `₹${(value / 10_000_000).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Cr`;
+    return `₹${value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   }
   return value.toLocaleString("en-IN", { maximumFractionDigits: 2 });
 }

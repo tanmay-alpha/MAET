@@ -164,7 +164,13 @@ function OrdersPage() {
               />
             </div>
 
-            {/* relative: the sr-only header label is absolutely positioned and would otherwise widen the page. */}
+            {filteredOrders.length === 0 ? (
+              // Outside the wide scroller so the message stays centred on narrow screens.
+              <p className="rounded border border-border bg-panel px-3 py-6 text-center text-xs text-muted-foreground">
+                {orders.length === 0 ? "No paper orders yet. Place one from the terminal." : "No orders match this filter."}
+              </p>
+            ) : (
+            /* relative: the sr-only header label is absolutely positioned and would otherwise widen the page. */
             <div className="relative overflow-x-auto rounded border border-border bg-panel">
               <table className="w-full min-w-[46rem] text-left font-mono text-xs tabular-nums">
                 <thead>
@@ -221,18 +227,15 @@ function OrdersPage() {
                       </tr>
                     );
                   })}
-                  {filteredOrders.length === 0 && (
-                    <tr>
-                      <td colSpan={9} className="px-3 py-6 text-center font-sans text-muted-foreground">
-                        {orders.length === 0 ? "No paper orders yet. Place one from the terminal." : "No orders match this filter."}
-                      </td>
-                    </tr>
-                  )}
                 </tbody>
               </table>
             </div>
+            )}
           </>
         ) : (
+          fills.length === 0 ? (
+            <p className="rounded border border-border bg-panel px-3 py-6 text-center text-xs text-muted-foreground">No fills yet.</p>
+          ) : (
           <div className="relative overflow-x-auto rounded border border-border bg-panel">
             <table className="w-full min-w-[42rem] text-left font-mono text-xs tabular-nums">
               <thead>
@@ -260,16 +263,10 @@ function OrdersPage() {
                     <td className="px-3 py-2 font-sans text-muted-foreground">{f.executionReason}</td>
                   </tr>
                 ))}
-                {fills.length === 0 && (
-                  <tr>
-                    <td colSpan={8} className="px-3 py-6 text-center font-sans text-muted-foreground">
-                      No fills yet.
-                    </td>
-                  </tr>
-                )}
               </tbody>
             </table>
           </div>
+          )
         )}
       </div>
     </div>

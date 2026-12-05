@@ -28,7 +28,7 @@ export function NiftyHeatmap({ data, isError, isPending }: { data?: MarketQuotes
         {nifty50.map((company) => {
           const quote = quoteMap.get(company.symbol);
           const description = quote
-            ? `${company.name} · ₹${quote.price.toLocaleString("en-IN")} · ${quoteTooltip(quote)}`
+            ? `${company.name} · ₹${quote.price.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} · ${quoteTooltip(quote)}`
             : `${company.name} · Quote unavailable`;
           return (
             <Link key={company.symbol} to="/stock/$symbol" params={{ symbol: company.symbol }}

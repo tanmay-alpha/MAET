@@ -2,7 +2,7 @@
 //
 // Supabase issues JWTs to authenticated users. The signing keys live at
 // ${SUPABASE_URL}/auth/v1/.well-known/jwks.json. We verify tokens against
-// these keys (RS256). On a cold start we fetch + cache the JWKS; on a
+// these asymmetric keys (ES256 or RS256). On a cold start we fetch + cache the JWKS; on a
 // warm path we use the cached remote JWK set.
 //
 // The h3 middleware `requireAuth` extracts a Bearer token from the

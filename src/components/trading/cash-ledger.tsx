@@ -133,6 +133,12 @@ export function CashLedgerSection({
           <h2 id="cash-ledger-heading" className="text-lg font-semibold">Cash ledger</h2>
           <span className="text-xs text-muted-foreground">Amounts in {unit} · newest first · balance after each entry</span>
         </div>
+        {rows.length === 0 ? (
+          // Outside the wide scroller so the message stays centred on narrow screens.
+          <p className="rounded-lg border border-border bg-panel px-3 py-6 text-center text-xs text-muted-foreground">
+            {ledger.isPending ? "Loading ledger…" : ledger.isError ? "The ledger could not be loaded." : "No ledger entries yet."}
+          </p>
+        ) : (
         <div className="overflow-x-auto rounded-lg border border-border bg-panel">
           <table aria-label="Cash ledger entries" className="w-full min-w-[40rem] text-left text-xs tabular-nums">
             <thead>
@@ -156,16 +162,10 @@ export function CashLedgerSection({
                   <td className="whitespace-nowrap px-3 py-2 text-right font-mono">{rupees(runningBalance)}</td>
                 </tr>
               ))}
-              {rows.length === 0 && (
-                <tr>
-                  <td colSpan={5} className="px-3 py-6 text-center text-muted-foreground">
-                    {ledger.isPending ? "Loading ledger…" : ledger.isError ? "The ledger could not be loaded." : "No ledger entries yet."}
-                  </td>
-                </tr>
-              )}
             </tbody>
           </table>
         </div>
+        )}
         {ledger.hasNextPage ? (
           <button
             type="button"

@@ -7,7 +7,7 @@
  *   - /api/market/stream: text/event-stream with `snapshot` and `tick` events
  *   - /api/trpc/<procedure>: non-batched tRPC, `{result:{data}}` / `{error:{...}}`
  *   - /api/paper/stream: the paper SSE frames server/api/paper/stream.get.ts writes
- *   - https://supabase.test/auth/v1/{token,signup,logout}: Supabase Auth (GoTrue) REST,
+ *   - https://supabase.test/auth/v1/{token,signup,user,recover,logout}: Supabase Auth (GoTrue) REST,
  *     with the request and error shapes GoTrue uses
  * Protected procedures answer 401 without a Bearer token, like protectedProcedure.
  */
@@ -479,7 +479,7 @@ export class MockApi {
     });
   }
 
-  /** Supabase Auth (GoTrue) REST: password and refresh grants, sign-up and logout. */
+  /** Supabase Auth (GoTrue) REST: password and refresh grants, sign-up, password reset and logout. */
   private async goTrue(route: Route, request: Request) {
     const url = new URL(request.url());
     let body: unknown = null;
@@ -491,7 +491,7 @@ export class MockApi {
     const cors = {
       "access-control-allow-origin": "*",
       "access-control-allow-headers": "apikey, authorization, content-type",
-      "access-control-allow-methods": "GET, POST, OPTIONS",
+      "access-control-allow-methods": "GET, POST, PUT, OPTIONS",
     };
     if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
     this.authRequests.push({ method: request.method(), url, headers: request.headers(), body });
@@ -539,11 +539,17 @@ export class MockApi {
         identities: [],
       });
     }
+    if (url.pathname === "/auth/v1/recover") {
+      // GoTrue answers 200 whether or not the address has an account.
+      return reply(200, {});
+    }
     if (url.pathname === "/auth/v1/user") {
       // GoTrue vouches only for tokens it issued.
-      return request.headers().authorization === `Bearer ${ACCESS_TOKEN}`
-        ? reply(200, { id: USER_ID, aud: "authenticated", role: "authenticated", email: E2E_EMAIL })
-        : error(401, "bad_jwt", "invalid JWT");
+      if (request.headers().authorization !== `Bearer ${ACCESS_TOKEN}`) return error(401, "bad_jwt", "invalid JWT");
+      if (request.method() === "PUT" && field("password") === E2E_PASSWORD) {
+        return error(422, "same_password", "New password should be different from the old password.");
+      }
+      return reply(200, { id: USER_ID, aud: "authenticated", role: "authenticated", email: E2E_EMAIL });
     }
     if (url.pathname === "/auth/v1/logout") {
       if (request.headers().authorization !== `Bearer ${ACCESS_TOKEN}`) {
