@@ -6,6 +6,7 @@ import { istDateKey } from "../../domain/market/clock";
 import { createPaperTradingService } from "./service";
 import { createPaperInvestingReportService, financialYearFor } from "./investing-report";
 import { createPaperTradingRouter } from "../../api/trpc/routers/paper-trading";
+import { applyMigrations } from "../../scripts/apply-migrations";
 
 async function user() {
   const id = crypto.randomUUID();
@@ -32,8 +33,10 @@ function reports(price: number | null = null, asOf: Date = new Date()) {
 }
 
 describe("Read-only paper investing reports", () => {
-  beforeAll(() => {
+  // Self-contained: Bun does not guarantee another file has migrated the database first.
+  beforeAll(async () => {
     if (!process.env.TEST_DATABASE_URL) throw new Error("TEST_DATABASE_URL is required for investing report integration tests");
+    await applyMigrations();
   });
   it("requires authentication for the read report procedure", async () => {
     const caller = createPaperTradingRouter(trader(1000), undefined, reports()).createCaller({ email: null, role: "user" });
