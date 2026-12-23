@@ -1,5 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { createApp, createRouter, toWebHandler } from "h3";
+import type Redis from "ioredis";
+import { getLogger } from "../../infra/logger";
 import { MemoryRateLimitStore, type BucketLimit, type RateLimitStore } from "../../middleware/rate-limit";
 import { createSignupHandler, SIGNUP_EXISTS_MESSAGE, type SignupHandlerOptions } from "./signup.post";
 
@@ -162,5 +164,63 @@ describe("POST /api/auth/signup", () => {
     expect((await after({ email: "u5@example.com", password: "secret123" })).status).toBe(429);
     // Its own key space, apart from the API-wide `ip:` buckets, keyed by the shared client-IP resolution.
     expect(new Set(keys)).toEqual(new Set(["signup:ip:203.0.113.7"]));
+  });
+
+  describe("with Redis configured", () => {
+    const originalStore = process.env.RATE_LIMIT_STORE;
+    beforeEach(() => void delete process.env.RATE_LIMIT_STORE);
+    afterEach(() => {
+      if (originalStore === undefined) delete process.env.RATE_LIMIT_STORE;
+      else process.env.RATE_LIMIT_STORE = originalStore;
+    });
+
+    it("counts attempts in Redis even though RATE_LIMIT_STORE is unset", async () => {
+      const counts = new Map<string, number>();
+      const evalKeys: string[] = [];
+      const fakeRedis = {
+        status: "ready",
+        eval: async (_script: string, _keys: number, key: string, capacity: number) => {
+          evalKeys.push(key);
+          const count = (counts.get(key) ?? 0) + 1;
+          counts.set(key, count);
+          return count <= capacity ? [1, (capacity - count) * 1000] : [0, 0];
+        },
+      } as unknown as Redis;
+      const signup = buildSignup({ store: undefined, redis: () => fakeRedis });
+      for (let i = 0; i < 5; i++) expect((await signup({ email: `u${i}@example.com`, password: "secret123" })).status).toBe(201);
+      expect((await signup({ email: "u5@example.com", password: "secret123" })).status).toBe(429);
+      expect(new Set(evalKeys)).toEqual(new Set(["ratelimit:bucket:signup:ip:203.0.113.7"]));
+      expect(evalKeys).toHaveLength(6);
+    });
+
+    it("falls back to the in-process budget when a Redis call fails, logs it, and still limits", async () => {
+      const warn = spyOn(getLogger(), "warn").mockImplementation(() => {});
+      try {
+        const fakeRedis = {
+          status: "ready",
+          eval: async () => {
+            throw new Error("Command timed out");
+          },
+        } as unknown as Redis;
+        const signup = buildSignup({ store: undefined, redis: () => fakeRedis });
+        for (let i = 0; i < 5; i++) expect((await signup({ email: `u${i}@example.com`, password: "secret123" })).status).toBe(201);
+        expect((await signup({ email: "u5@example.com", password: "secret123" })).status).toBe(429);
+        expect(upstreamCalls).toHaveLength(5);
+        expect(warn.mock.calls.some(([, message]) => String(message).includes("Redis unavailable"))).toBe(true);
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it("keeps the in-process budget when Redis is not configured", async () => {
+      const warn = spyOn(getLogger(), "warn").mockImplementation(() => {});
+      try {
+        const signup = buildSignup({ store: undefined, redis: null });
+        for (let i = 0; i < 5; i++) expect((await signup({ email: `u${i}@example.com`, password: "secret123" })).status).toBe(201);
+        expect((await signup({ email: "u5@example.com", password: "secret123" })).status).toBe(429);
+      } finally {
+        warn.mockRestore();
+      }
+    });
   });
 });

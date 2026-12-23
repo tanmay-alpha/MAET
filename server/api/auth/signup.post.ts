@@ -1,10 +1,12 @@
 import { defineEventHandler, getRequestHeader, readBody, setResponseHeader, setResponseStatus, type H3Event } from "h3";
+import type Redis from "ioredis";
 import { z } from "zod";
 import { getConfig } from "../../config";
+import { getRedis } from "../../data/redis/client";
 import { getClientIp } from "../../infra/client-ip";
 import { getLogger } from "../../infra/logger";
 import { isAllowedOrigin } from "../../middleware/cors";
-import { createRateLimitStore, rateLimitConfigFromEnv, type RateLimitStore } from "../../middleware/rate-limit";
+import { MemoryRateLimitStore, RedisRateLimitStore, type RateLimitStore } from "../../middleware/rate-limit";
 
 /**
  * Creates an email + password account that is already confirmed, through the Supabase Auth
@@ -57,9 +59,39 @@ export type SignupHandlerOptions = {
   limit?: SignupLimit;
   now?: () => number;
   config?: () => AdminConfig | null;
-  /** Where attempts are counted; defaults to the API rate limiter's store kind (RATE_LIMIT_STORE). */
+  /** Where attempts are counted; defaults to signupStore(). */
   store?: RateLimitStore;
+  /** The Redis client for the default store; null when Redis is not configured. Defaults to the backend's. */
+  redis?: (() => Redis) | null;
 };
+
+function redisFromEnv(): (() => Redis) | null {
+  try {
+    return getConfig().redisUrl ? getRedis : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Sign-up attempts are counted in Redis whenever it is configured, whatever RATE_LIMIT_STORE
+ * says (that keeps the API-wide buckets in memory to spare the Redis command quota; sign-ups
+ * are rare), so the budget survives restarts and spin-downs. Without Redis, or while a Redis
+ * call fails, the in-process store still enforces the same budget: the limit never fails open.
+ */
+export function signupStore(redis: (() => Redis) | null): RateLimitStore {
+  const memory = new MemoryRateLimitStore({ maxKeys: 10_000 });
+  if (!redis) {
+    getLogger().warn("sign-up: Redis is not configured; the sign-up limit is kept in process memory");
+    return memory;
+  }
+  return new RedisRateLimitStore(memory, redis, (error) =>
+    getLogger().warn(
+      { err: error instanceof Error ? `${error.name}: ${error.message}` : String(error) },
+      "sign-up: Redis unavailable; counting this attempt in process memory"
+    )
+  );
+}
 
 /** GoTrue's `error_code`, `msg` (current) or `error_description`/`message` (older), if present. */
 function goTrueField(body: unknown, key: string): string | undefined {
@@ -86,9 +118,8 @@ export function createSignupHandler(options: SignupHandlerOptions = {}) {
   const limit = options.limit ?? DEFAULT_LIMIT;
   const now = options.now ?? Date.now;
   const readConfig = options.config ?? adminConfigFromEnv;
-  // The API rate limiter's store (Redis when RATE_LIMIT_STORE=redis), so the budget survives
-  // restarts and spin-downs; `signup:` keeps these buckets apart from its `ip:` ones.
-  const store = options.store ?? createRateLimitStore(rateLimitConfigFromEnv().store);
+  // `signup:` keeps these buckets apart from the API rate limiter's `ip:` ones.
+  const store = options.store ?? signupStore(options.redis === undefined ? redisFromEnv() : options.redis);
   const bucket = { capacity: limit.maxPerWindow, refillPerSec: limit.maxPerWindow / (limit.windowMs / 1000) };
 
   return defineEventHandler(async (event): Promise<SignupResponse> => {

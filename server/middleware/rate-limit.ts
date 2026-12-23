@@ -147,19 +147,26 @@ return {allowed, math.floor(tokens * 1000)}
 export class RedisRateLimitStore implements RateLimitStore {
   constructor(
     private readonly fallback: RateLimitStore = new MemoryRateLimitStore(),
-    private readonly redis: () => Redis = getRedis
+    private readonly redis: () => Redis = getRedis,
+    /** Called whenever a take is served by the fallback store instead of Redis. */
+    private readonly onFallback?: (error: unknown) => void
   ) {}
+
+  private fallBack(error: unknown, key: string, limit: BucketLimit, nowMs: number): Promise<TakeResult> {
+    this.onFallback?.(error);
+    return this.fallback.take(key, limit, nowMs);
+  }
 
   async take(key: string, limit: BucketLimit, nowMs: number): Promise<TakeResult> {
     let client: Redis;
     try {
       client = this.redis();
-    } catch {
-      return this.fallback.take(key, limit, nowMs);
+    } catch (error) {
+      return this.fallBack(error, key, limit, nowMs);
     }
     // Never queue commands behind a reconnecting client: that would add the
     // retry latency to every API request when Redis is down.
-    if (client.status !== "ready") return this.fallback.take(key, limit, nowMs);
+    if (client.status !== "ready") return this.fallBack(new Error(`redis ${client.status}`), key, limit, nowMs);
     try {
       const [allowed, milliTokens] = (await client.eval(
         TOKEN_BUCKET_LUA,
@@ -172,8 +179,8 @@ export class RedisRateLimitStore implements RateLimitStore {
       return allowed === 1
         ? { ok: true, retryAfterMs: 0 }
         : { ok: false, retryAfterMs: retryAfterMs(milliTokens / 1000, limit) };
-    } catch {
-      return this.fallback.take(key, limit, nowMs);
+    } catch (error) {
+      return this.fallBack(error, key, limit, nowMs);
     }
   }
 }
