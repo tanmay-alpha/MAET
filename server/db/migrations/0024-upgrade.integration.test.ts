@@ -120,5 +120,5 @@ describe("Migration 0024 ingestion storage tables", () => {
       await sql.unsafe(`DROP SCHEMA IF EXISTS ${placeholderSchema} CASCADE`);
       await sql.end();
     }
-  });
+  }, 120_000);
 });

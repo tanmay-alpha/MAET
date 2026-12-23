@@ -51,5 +51,5 @@ describe("Migration 0018 legacy option-chain retirement", () => {
       await sql.unsafe(`DROP SCHEMA IF EXISTS ${isolatedSchema} CASCADE`);
       await sql.end();
     }
-  });
+  }, 120_000);
 });

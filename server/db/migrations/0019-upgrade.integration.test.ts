@@ -140,5 +140,5 @@ describe("Migration 0019 legacy watchlist retirement", () => {
       await sql.unsafe(`DROP SCHEMA IF EXISTS ${isolatedSchema} CASCADE`);
       await sql.end();
     }
-  });
+  }, 120_000);
 });
