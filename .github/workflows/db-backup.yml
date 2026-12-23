@@ -26,7 +26,7 @@ jobs:
         # Docker's postgres:17 supplies the matching pg_dump; the runner supplies GPG.
         run: bun --no-env-file run scripts/backup-database.ts
       - name: Upload encrypted backup only
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: database-backup-${{ github.run_id }}-${{ github.run_attempt }}
           path: backup-output/*.dump.gpg
