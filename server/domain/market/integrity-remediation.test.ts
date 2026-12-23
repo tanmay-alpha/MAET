@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { evaluateExecutionQuote, type ExecutionQuote } from "@shared/types";
 import { placePaperOrderInAccount } from "@shared/domain/paper-trading/execution";
-import { readFileSync } from "fs";
+import { readdirSync, readFileSync } from "fs";
 import { join } from "path";
 
 const emptyAccount = {
@@ -197,12 +197,19 @@ describe("Phase 0.1: Financial Integrity Remediation Suite", () => {
   });
 
   it("14. All workflows use the Node 24 checkout action", () => {
-    const ciYaml = readFileSync(join(process.cwd(), ".github/workflows/ci.yml"), "utf-8");
-    const renderYaml = readFileSync(join(process.cwd(), ".github/workflows/deploy-render.yml"), "utf-8");
+    // actions/checkout v6 is the first major on the Node 24 runtime; older majors
+    // run on the deprecated Node 20. Newer majors (Dependabot bumps) are fine.
+    const dir = join(process.cwd(), ".github/workflows");
+    const outdated: string[] = [];
+    let checkouts = 0;
+    for (const file of readdirSync(dir).filter((name) => /\.ya?ml$/u.test(name))) {
+      for (const [, major] of readFileSync(join(dir, file), "utf-8").matchAll(/actions\/checkout@v(\d+)/gu)) {
+        checkouts++;
+        if (Number(major) < 6) outdated.push(`${file}: actions/checkout@v${major}`);
+      }
+    }
 
-    expect(ciYaml).not.toContain("actions/checkout@v4");
-    expect(ciYaml).toContain("actions/checkout@v6");
-    expect(renderYaml).not.toContain("actions/checkout@v4");
-    expect(renderYaml).toContain("actions/checkout@v6");
+    expect(checkouts).toBeGreaterThan(0);
+    expect(outdated).toEqual([]);
   });
 });
