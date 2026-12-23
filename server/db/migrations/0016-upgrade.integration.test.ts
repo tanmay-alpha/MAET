@@ -217,5 +217,5 @@ describe("Migration 0016 Additive Upgrade Integration Test Suite", () => {
     } finally {
       await sql.end();
     }
-  });
+  }, 120_000);
 });

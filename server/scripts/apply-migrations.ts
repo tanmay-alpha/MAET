@@ -99,6 +99,13 @@ export async function applyMigrations(options: ApplyMigrationsOptions = {}): Pro
       applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
+  // On Supabase, tables `postgres` creates in `public` are granted to anon and
+  // authenticated by default and served by PostgREST, so with the public anon
+  // key anyone could mark a pending migration as applied (it would then be
+  // skipped) or delete rows. Only the migration owner may touch this table.
+  // Runs on every invocation so an existing exposed table is locked down too.
+  await sql`ALTER TABLE ${trackingTable} ENABLE ROW LEVEL SECURITY`;
+  await sql`REVOKE ALL ON ${trackingTable} FROM anon, authenticated`;
 
   const appliedRows = await sql<{ name: string }[]>`SELECT name FROM ${trackingTable}`;
   const applied = new Set(appliedRows.map((row) => row.name));

@@ -26,6 +26,26 @@ How MAET runs in production, how a release is proven live, and how to rebuild th
 
 Database connectivity failures surface from tRPC as `SERVICE_UNAVAILABLE` (503), not as 500.
 
+## Production ingestion monitor
+
+`.github/workflows/production-monitor.yml` runs from the default branch. On weekdays it requests the backend's `/api/health` every 10 minutes from **18:15–21:05 IST** (12:45–15:35 UTC), covering the 18:30 daily ingestion window, scheduling delays, and the existing two-hour retry backoff. Render Free sleeps after 15 minutes without inbound traffic; an in-process timer cannot wake it. This adds roughly 75 awake hours per month including the idle tail, below the 750-hour allowance before other traffic.
+
+Every day at **21:00 IST** (15:30 UTC), the monitor reads `/api/ready` and `dataQuality.getPublicReport` for `nifty50`. It fails unless readiness is HTTP 200, the newest stored daily candle is at most one exchange session behind `latestCompletedSession`, and **at least 90% of the universe is fresh** according to the report's per-symbol classification. It logs stale/missing symbols and their newest dates: a few charts refreshed on demand must not hide a stalled daily job. Session lag comes from the report's NSE calendar, not calendar-day subtraction. These database-backed requests also mitigate Supabase Free pausing projects after roughly seven days of low activity. Liveness/readiness test dependencies, not candle freshness; a green health response alone is not an ingestion guarantee.
+
+See **GitHub → Actions → Production Monitor** for failures and logs; enable GitHub Actions failure email notifications under your account's notification settings. **Run workflow** manually checks readiness/freshness without triggering ingestion. Locally, the same read-only check is `bun run scripts/production-monitor.ts` (exit 1 on failure). Scheduled workflows activate only after the workflow reaches the default branch.
+
+The daily processor already upserts a bounded rolling **365 calendar days** of daily and weekly history per symbol, including missed sessions; it does not fetch only today. Yahoo daily bars keep the provider's session-open timestamp (09:15 IST / 03:45 UTC). A fatal failure or failure of every market-data symbol now rejects the run, leaves the completion marker unset, and retries after the existing two-hour lock/backoff. Non-dry runs record their running and terminal outcome in `ingestion_runs` under source `daily-processor`; partial symbol failures remain visible as `partial`.
+
+**This is a mitigation, not durable scheduling.** GitHub cron can be delayed or missed, and sleeping/restarted Render processes lose timers. Paid always-on compute plus an external durable scheduler/worker is the real fix.
+
+## Dependency maintenance
+
+Dependabot checks the Bun workspace packages (`/`, `/src`, `/server`, `/shared`) and GitHub Actions weekly. Minor and patch updates are grouped; major upgrades remain separate. Review and merge these PRs through the release gates below.
+
+Repository administrators must enable Dependabot alerts and security updates in GitHub's code security settings separately; committing `.github/dependabot.yml` does not enable those settings. The Bun updater currently supports version updates, not automatic security updates, so also run `bun audit` when reviewing dependency changes.
+
+Zod 3 remains in use pending a validation-contract migration. [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5) has no patched 3.x release; the collection-bound fix is in the v4 implementation, not its `zod/v3` compatibility export. Network-facing tRPC collection schemas are affected. The existing `/api/` middleware rejects declared bodies over 256 KiB with 413 and chunked bodies without a declared length with 411. This limits ordinary JSON request bodies but does not cap query-string input or enforce streamed byte counts, and is not a complete substitute for upgrading validation.
+
 ## Release gates (every push to `main`)
 
 ```mermaid
@@ -92,6 +112,49 @@ Run from a trusted machine, never from CI. `server/scripts/apply-migrations.ts` 
 3. `verify:db` (`server/scripts/verify-db-restore.ts`) runs inside a read-only transaction that is always rolled back: migration history, schema against Drizzle, key-table row counts, paper invariants (ledger sums to cash, no fill on another user's or generation's order, no non-positive position) and RLS on the `paper_*` tables. Exit codes: 0 pass, 1 failure, 2 cannot connect, 3 usage error.
 
 A database whose earlier migrations were applied by hand has no `_applied_migrations` table; the runner would create it and apply **every** file, and not every historical migration is safe to re-run. Before the first run, create `public._applied_migrations (name text primary key, applied_at timestamptz not null default now())` and insert the names of the files that database already has. On Supabase the runner leaves the existing `auth` schema, `auth.uid()` and roles untouched and only creates stand-ins where they are missing (it checks for `auth.users` first, because Supabase does not grant `postgres` CREATE on schema `auth`).
+
+## Encrypted database backups (Supabase Free)
+
+Supabase Free has **no automatic backups or PITR**. `Encrypted database backup` (`.github/workflows/db-backup.yml`) takes a logical backup daily at **03:23 UTC**, and supports `workflow_dispatch`. GitHub schedules are best-effort; monitor failed or missing runs and enable Actions failure notifications. The schedule starts only after this workflow reaches `main`; trigger it manually once after merging.
+
+- **Coverage:** every schema object and every row in `public` and `auth`, including Supabase Auth users and paper accounts, orders, fills and ledger entries. The `postgres:17` Docker image supplies `pg_dump` for production PostgreSQL 17.12. The source connection is forced read-only and uses the **session** pooler (5432), never the app's transaction pooler (6543).
+- **Platform exclusions:** `storage`, `realtime`, `vault`, `supabase_functions` and other Supabase-managed schemas are not application stores. On 2026-12-24, storage buckets/objects/multipart uploads/vector indexes, realtime messages/subscriptions and vault secrets were empty; the only rows in the omitted tables were Supabase's own storage/realtime migration history. Reassess coverage before using those services for app data. This is not a complete Supabase project/configuration or object-storage backup.
+- **Encryption:** pg_dump's compressed custom archive is encrypted with GPG symmetric **AES256**, using a randomly generated 48-byte (base64) passphrase and GPG's passphrase KDF/integrity protection. Symmetric encryption keeps recovery independent of a private-key installation; the high-entropy passphrase must be retained separately. Only `*.dump.gpg` is uploaded, never plaintext. The passphrase is fed on stdin, credentials go through environment variables, and diagnostics that could contain secrets are withheld. Plaintext temporary files are removed on success or failure.
+- **Retention/location:** repository **Actions → Encrypted database backup → successful run → Artifacts → `database-backup-<run-id>-<attempt>`**, retained for **30 days**. Repository readers may download the encrypted artifact; it is not usable without the passphrase. Keep an additional independently stored encrypted copy if recovery must survive repository/account loss.
+- **Secrets:** Actions secrets `BACKUP_DATABASE_URL` (same production pooler host/credentials, port 5432, `sslmode=require`) and `BACKUP_PASSPHRASE`. The owner's decryption copy is in the gitignored `C:/Users/TANMAY/OneDrive/Desktop/maet/.env.backup.local`. Store that passphrase in an owner-controlled password manager as well; losing it makes existing artifacts unrecoverable. Rotating it requires retaining old passphrases for older artifacts.
+- **Failure behavior:** missing secrets, dump/encryption errors, and missing/failed artifact uploads fail the job. No failure is converted to success.
+
+### Restore an artifact into an isolated database
+
+Requirements: Bun, Docker, GPG, authenticated `gh` with repository Actions read access, and an empty PostgreSQL **16+** target accessible from Docker. Never restore untrusted dumps. The script refuses both current production hostnames (session/transaction pooler and direct endpoint), rejects URL host overrides/multi-host lists, and refuses a nonempty target. Keep the production-host guard in `scripts/backup-common.ts` current if production moves. It does not support restoring directly over the live Supabase project.
+
+From the repository root in Bash/Git Bash (the local `maet-pg` container exposes 55432):
+
+```bash
+# Never enable shell tracing while loading secrets.
+set +x
+set -a
+source C:/Users/TANMAY/OneDrive/Desktop/maet/.env.backup.local
+set +a
+
+gh run list --repo tanmay-alpha/MAET --workflow db-backup.yml --status success --limit 5
+# Set RUN_ID to the successful backup run's numeric ID.
+RUN_ID='<run-id>'
+docker exec maet-pg createdb -U postgres --template=template0 maet_restore
+export RESTORE_DATABASE_URL='postgresql://postgres:postgres@host.docker.internal:55432/maet_restore?sslmode=disable'
+bun --no-env-file run scripts/restore-backup.ts --run-id "$RUN_ID"
+
+# Counts only; no user records or credentials are printed.
+docker exec maet-pg psql -U postgres -d maet_restore -c \
+  'SELECT count(*) FROM auth.users; SELECT count(*) FROM public.paper_accounts; SELECT count(*) FROM public.paper_orders; SELECT count(*) FROM public.paper_ledger_entries;'
+unset BACKUP_PASSPHRASE RESTORE_DATABASE_URL
+```
+
+For an already-downloaded artifact, replace `--run-id "$RUN_ID"` with `--file /path/to/maet-....dump.gpg` after extracting the artifact ZIP. Download, decryption and restore errors exit nonzero. The script removes its decrypted archive/SQL and downloaded temporary files even on failure.
+
+Restoration is a single transaction into an empty database. It creates `extensions` with `pgcrypto`/`uuid-ossp` and missing `anon`, `authenticated`, `service_role` **NOLOGIN** roles on vanilla Postgres, and restores the real `auth` schema/functions from the archive. On PostgreSQL 16 it comments only the PG17-only `transaction_timeout` header setting. Original object ownership/grants are retained in the backup but deliberately not applied to the isolated target (`--no-owner --no-privileges`); tables belong to the restore account, with RLS policies preserved. This is a recovery inspection database, not a replacement Supabase Auth service. Provision/review Supabase roles, permissions, extensions and Auth configuration separately before any reviewed cutover; do not point the app at this superuser-owned local restore.
+
+The 2026-12-24 read-only production drill restored into local `maet-pg` PostgreSQL 16.16. Production/restored counts matched: `auth.users=1`, `public.users=1`, `paper_accounts=1`, `paper_orders=1`, `paper_ledger_entries=1`, `companies=2471`.
 
 ## Runbook: restoring the data stores
 

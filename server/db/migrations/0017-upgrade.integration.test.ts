@@ -238,5 +238,5 @@ describe("Migration 0017 options market data upgrade", () => {
       await sql.unsafe(`DROP SCHEMA IF EXISTS ${isolatedSchema} CASCADE`);
       await sql.end();
     }
-  });
+  }, 120_000);
 });

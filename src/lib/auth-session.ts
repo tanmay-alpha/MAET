@@ -16,7 +16,7 @@ import {
   type GoTrueSession,
 } from "./auth-token";
 import { apiUrl } from "./api-url";
-import { parseAuthFragment } from "./auth-fragment";
+import { parseAuthFragment, type AuthErrorCode } from "./auth-fragment";
 
 export const SIGN_IN_NOT_CONFIGURED_MESSAGE = "Sign-in is not configured on this deployment.";
 const UNREACHABLE_MESSAGE = "Could not reach the sign-in service. Check your connection and try again.";
@@ -88,8 +88,26 @@ export async function signInWithPassword(email: string, password: string): Promi
   const response = await postGoTrue("token?grant_type=password", { email: email.trim(), password });
   if (!response.ok) return response;
   if (!isSession(response.body)) return { ok: false, message: "The sign-in service sent an unexpected response." };
+  endPasswordRecovery();
   storeSession(response.body);
   return { ok: true };
+}
+
+/**
+ * Set (in sessionStorage, to the user id) when this tab signed in from a password-reset link,
+ * so /login offers "Set a new password" only then, and only while that user stays signed in.
+ */
+const PASSWORD_RECOVERY_FLAG = "maet.auth.passwordRecovery";
+
+/** Whether this tab's session came from a password-reset link whose new password is not saved yet. */
+export function passwordRecoveryPending(): boolean {
+  if (typeof window === "undefined") return false;
+  const userId = window.sessionStorage?.getItem(PASSWORD_RECOVERY_FLAG);
+  return !!userId && userId === storedSessionIdentity();
+}
+
+function endPasswordRecovery(): void {
+  if (typeof window !== "undefined") window.sessionStorage?.removeItem(PASSWORD_RECOVERY_FLAG);
 }
 
 export type SignUpResult = { status: "signed-in" } | { status: "error"; message: string };
@@ -159,7 +177,10 @@ export async function updatePassword(password: string): Promise<PasswordResetRes
   } catch {
     return { ok: false, message: UNREACHABLE_MESSAGE };
   }
-  if (res.ok) return { ok: true };
+  if (res.ok) {
+    endPasswordRecovery();
+    return { ok: true };
+  }
   return { ok: false, message: goTrueErrorMessage(res.status, await res.json().catch(() => null)) };
 }
 
@@ -184,6 +205,7 @@ export async function signOut(): Promise<void> {
     accessToken ??= storedAccessToken();
   }
   // Explicit sign-out: no "session expired" notice, even if the refresh above was rejected.
+  endPasswordRecovery();
   clearStoredSession();
   if (!config || !accessToken) return;
   try {
@@ -201,7 +223,8 @@ export type AuthRedirectOutcome =
   | { kind: "signed-in" }
   /** A password-reset link: the user is signed in and should now choose a new password. */
   | { kind: "password-recovery" }
-  | { kind: "error"; message: string };
+  /** Why the link did not sign in; /login shows the fixed line for the code (authErrorMessage). */
+  | { kind: "error"; code: AuthErrorCode };
 
 /**
  * Completes an email-link sign-in (sign-up confirmation, magic link, …): Supabase redirects
@@ -209,30 +232,36 @@ export type AuthRedirectOutcome =
  * address bar and the history entry first (`replaceUrl` gets the URL without it), whatever
  * happens next, so the tokens do not linger. The access token is then checked against this
  * project's GoTrue (`/auth/v1/user`), which also supplies the user, before the session is
- * stored; a token GoTrue does not accept is not stored.
+ * stored; a token GoTrue does not accept is not stored. A link for a different user than the
+ * one already signed in here never replaces that session (a planted link would otherwise
+ * silently switch accounts): the user has to sign out first.
  */
 export async function consumeAuthRedirect(replaceUrl: (pathAndSearch: string) => void): Promise<AuthRedirectOutcome> {
   if (typeof window === "undefined") return { kind: "none" };
   const fragment = parseAuthFragment(window.location.hash);
   if (!fragment) return { kind: "none" };
   replaceUrl(window.location.pathname + window.location.search);
-  if (fragment.kind === "error") return { kind: "error", message: fragment.message };
+  if (fragment.kind === "error") return { kind: "error", code: fragment.code };
 
   const config = supabaseAuthConfig();
-  if (!config) return { kind: "error", message: SIGN_IN_NOT_CONFIGURED_MESSAGE };
+  if (!config) return { kind: "error", code: "not_configured" };
   let res: Response;
   try {
     res = await fetch(`${config.url}/auth/v1/user`, {
       headers: { apikey: config.anonKey, authorization: `Bearer ${fragment.accessToken}` },
     });
   } catch {
-    return { kind: "error", message: UNREACHABLE_MESSAGE };
+    return { kind: "error", code: "unreachable" };
   }
   const user: unknown = await res.json().catch(() => null);
   const id = typeof user === "object" && user !== null ? Reflect.get(user, "id") : undefined;
-  if (!res.ok || typeof id !== "string") {
-    return { kind: "error", message: "This sign-in link is no longer valid. Sign in with your email and password." };
-  }
+  if (!res.ok || typeof id !== "string") return { kind: "error", code: "invalid_link" };
+  const signedInAs = storedSessionIdentity();
+  if (signedInAs !== null && signedInAs !== id) return { kind: "error", code: "other_account" };
+
+  // Set before storing, so the session's watchers already see it.
+  if (fragment.type === "recovery") window.sessionStorage?.setItem(PASSWORD_RECOVERY_FLAG, id);
+  else endPasswordRecovery();
   storeSession({
     access_token: fragment.accessToken,
     refresh_token: fragment.refreshToken,

@@ -213,6 +213,40 @@ test("email link: a token GoTrue does not recognise is not stored", async ({ pag
   expect(await page.evaluate(() => window.location.href)).not.toContain("forged");
 });
 
+test("email link: free text in the URL is never shown as the sign-in error", async ({ page }) => {
+  await page.goto(`/login?authError=${encodeURIComponent("Your account is locked. Call +1-555-0100 to restore it.")}`);
+  await expect(page.getByRole("alert")).toHaveText(
+    "This sign-in link could not be used. Sign in with your email and password, or request a new link.",
+  );
+
+  await page.goto("/#error=server_error&error_description=Your+account+is+locked.+Call+%2B1-555-0100");
+  await expect(page).toHaveURL(/\/login\?authError=server_error$/);
+  await expect(page.getByRole("alert")).toHaveText("The sign-in service could not complete this link. Try again later.");
+  await expect(page.getByText("+1-555-0100")).toHaveCount(0);
+});
+
+test("email link: a link for another account does not replace the signed-in session", async ({ page, api }) => {
+  const other = { access_token: "other-access-token", refresh_token: "other-refresh", token_type: "bearer", expires_at: 4_102_444_800, user: { id: "other-user", email: "other@maet.test" } };
+  await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [SESSION_STORAGE_KEY, JSON.stringify(other)] as const);
+  const fragment = new URLSearchParams({ access_token: ACCESS_TOKEN, refresh_token: REFRESH_TOKEN, expires_in: "3600", token_type: "bearer", type: "magiclink" });
+  await page.goto(`/login#${fragment}`);
+
+  await expect(page).toHaveURL(/\/login\?authError=other_account$/);
+  await expect(page.getByRole("alert")).toHaveText("You're signed in as other@maet.test. Sign out first to use a link for a different account.");
+  expect(api.authRequests.map(({ url }) => url.pathname)).toEqual(["/auth/v1/user"]);
+  const stored = await page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "null"), SESSION_STORAGE_KEY);
+  expect(stored).toMatchObject({ access_token: "other-access-token", user: { id: "other-user" } });
+  expect(await page.evaluate(() => window.location.href)).not.toContain("access_token");
+});
+
+test("password reset: ?setPassword=1 without a reset link goes to the signed-in destination", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/login?setPassword=1");
+
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.getByRole("heading", { name: "Set a new password" })).toHaveCount(0);
+});
+
 test("password reset: 'Forgot password?' emails a link without revealing whether the account exists", async ({ page, api }) => {
   await page.goto("/login");
   const form = page.getByRole("region", { name: "Account" });

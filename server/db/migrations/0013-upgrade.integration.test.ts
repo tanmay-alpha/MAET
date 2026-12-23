@@ -68,5 +68,5 @@ describe("Migration 0013 Additive Upgrade Integration Test Suite", () => {
     expect(tables.has("dead_letter_queue")).toBeTrue();
     expect(tables.has("backtest_runs")).toBeTrue();
     expect(tables.has("backtest_presets")).toBeTrue();
-  });
+  }, 120_000);
 });

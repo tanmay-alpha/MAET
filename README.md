@@ -706,6 +706,7 @@ Vite reads `.env` from the repository root (`src/vite.config.ts` sets `root: "..
 | `RATE_LIMIT_STORE` | `memory` | `memory` (per instance) or `redis` (shared, atomic Lua; falls back to memory) |
 | `RATE_LIMIT_IP_CAPACITY`, `RATE_LIMIT_IP_REFILL_PER_SEC` | `300`, `5` | Per-client-IP bucket |
 | `RATE_LIMIT_USER_CAPACITY`, `RATE_LIMIT_USER_REFILL_PER_SEC` | `120`, `2` | Per-signed-in-user bucket |
+| — | — | The sign-up limit (5 per hour per client IP) is kept in Redis whenever `UPSTASH_REDIS_URL` is set, regardless of `RATE_LIMIT_STORE`, and falls back to process memory (same budget) if Redis is missing or a call fails |
 | `MARKET_STREAM_MAX_PER_IP` | `20` | Live market streams one client address may hold |
 | `TRUSTED_PROXY_HOPS` | `0` | Proxies that each append one `X-Forwarded-For` entry; `cf-connecting-ip` / `true-client-ip` are used first either way |
 | `STRATEGY_JOBS_IN_PROCESS` | `true` (off in tests) | Run the strategy job queue inside the API process; set `false` when `bun run worker:strategy-jobs` runs it |

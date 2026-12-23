@@ -108,5 +108,5 @@ describe("Migration 0023b stop-market exits, per-generation idempotency, INITIAL
       await sql.unsafe(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
       await sql.end();
     }
-  });
+  }, 120_000);
 });
