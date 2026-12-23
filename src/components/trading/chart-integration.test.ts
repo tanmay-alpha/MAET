@@ -1,5 +1,5 @@
 import { describe, it, expect } from "bun:test";
-import { extractPaperOverlay } from "./chart-paper-overlay";
+import { extractPaperOverlay, paperEntryLabel } from "./chart-paper-overlay";
 import { mapBacktestTradesToMarkers, mapFillsToTradeMarkers, snapTradeMarkersToBars } from "./chart-trade-markers";
 import { formatIstCrosshairTime } from "./chart-time";
 import type { PaperPositionRow, PaperOrderRow } from "../../../server/modules/paper-trading/contracts";
@@ -108,6 +108,16 @@ describe("Chart Paper Overlay", () => {
   it("returns null when no position or pending orders match symbol", () => {
     const overlay = extractPaperOverlay("INFY", [], []);
     expect(overlay).toBeNull();
+  });
+
+  it("labels a resting entry order as pending, never as a position (LIVE-3)", () => {
+    // Only the fields extractPaperOverlay reads.
+    const order = { symbol: "RELIANCE", side: "BUY", type: "LIMIT", status: "PENDING", limitPrice: "1.0000" } as unknown as PaperOrderRow;
+    const pendingBuy = extractPaperOverlay("RELIANCE", [], [order]);
+    expect(pendingBuy?.pending).toBe(true);
+    expect(paperEntryLabel(pendingBuy!, pendingBuy!.averageEntryPrice!)).toBe("PENDING BUY @ ₹1.00");
+    expect(paperEntryLabel({ pending: true, side: "SHORT" }, 2500)).toBe("PENDING SELL @ ₹2,500.00");
+    expect(paperEntryLabel({ side: "LONG" }, 2450)).toBe("POS LONG @ ₹2,450.00");
   });
 });
 

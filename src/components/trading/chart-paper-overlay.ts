@@ -9,6 +9,21 @@
 import type { PaperPositionRow, PaperOrderRow } from "../../../server/modules/paper-trading/contracts";
 import type { PaperOverlayState } from "./lightweight-chart";
 
+/** "₹2,450.00": prices on the chart's paper lines and badge. */
+export function formatInr(price: number): string {
+  return `₹${price.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+/**
+ * Entry line and badge text: "PENDING BUY @ ₹1.00" for a resting entry order, "POS LONG @ ₹2,450.00"
+ * only for an open position, so a pending order never reads as a position.
+ */
+export function paperEntryLabel(overlay: Pick<PaperOverlayState, "pending" | "side">, entryPrice: number): string {
+  const price = formatInr(entryPrice);
+  if (overlay.pending) return `PENDING ${overlay.side === "SHORT" ? "SELL" : "BUY"} @ ${price}`;
+  return `POS ${overlay.side ?? ""} @ ${price}`;
+}
+
 /**
  * Extracts paper overlay state for a specific symbol given the current
  * paper trading positions and open orders.

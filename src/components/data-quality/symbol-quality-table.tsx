@@ -2,7 +2,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import type { BarIssue, SymbolQualityRow } from "../../../server/modules/data-quality/contracts";
 import { sourceName } from "@/lib/quote-source";
-import { FreshnessBadge, QuoteDelayBadge, formatIst } from "./badges";
+import { FreshnessBadge, QuoteRecencyBadge, formatIst } from "./badges";
 import { filterRows, sortRows, type RowFilter, type SortDirection, type SortKey } from "./table-model";
 
 const ISSUE_LABEL: Record<BarIssue, string> = {
@@ -145,7 +145,10 @@ export function SymbolQualityTable({ rows }: { rows: SymbolQualityRow[] }) {
                       <>
                         <span className="font-mono">{formatIst(row.lastQuoteAt)}</span>
                         <span className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
-                          {sourceName(row.quoteSource)} {row.quoteDelayed !== null && <QuoteDelayBadge delayed={row.quoteDelayed} />}
+                          {sourceName(row.quoteSource)}{" "}
+                          {row.quoteRecency !== null && row.quoteDelayed !== null && (
+                            <QuoteRecencyBadge recency={row.quoteRecency} at={row.lastQuoteAt} delayed={row.quoteDelayed} />
+                          )}
                         </span>
                       </>
                     ) : (

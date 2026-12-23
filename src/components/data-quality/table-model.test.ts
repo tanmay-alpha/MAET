@@ -18,6 +18,7 @@ function row(symbol: string, overrides: Partial<SymbolQualityRow> = {}): SymbolQ
     lastQuoteAt: null,
     quoteSource: null,
     quoteDelayed: null,
+    quoteRecency: null,
     fundamentals: { latestPeriod: null, latestPeriodType: null, financialRows: 0, rowsMissingAvailability: 0 },
     corporateActions: { count: 0, latestExDate: null },
     ...overrides,

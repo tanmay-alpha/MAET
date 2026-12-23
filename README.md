@@ -156,7 +156,7 @@ Full mechanics: [docs/RESEARCH_ENGINE.md](docs/RESEARCH_ENGINE.md).
 
 ### Data quality
 
-`/data-quality` is public. It measures every tracked symbol against the latest completed NSE session (IST, holiday calendar): freshness, missing sessions and invalid bars over the last 60 sessions, last quote with source and Delayed/Real-time label, fundamentals and corporate-action coverage, and **pipeline gaps detected from the tables themselves** (for example fundamentals without availability dates). Admins also get job queues, ingestion retries, the dead-letter queue and database/Redis status on `/admin/data-quality`.
+`/data-quality` is public. It measures every tracked symbol against the latest completed NSE session (IST, holiday calendar): freshness, missing sessions and invalid bars over the last 60 sessions, last quote with its source and a Real-time/Delayed/Last close/Stale label judged from the quote time against the NSE session, fundamentals and corporate-action coverage, and **pipeline gaps detected from the tables themselves** (for example fundamentals without availability dates). Admins also get job queues, ingestion retries, the dead-letter queue and database/Redis status on `/admin/data-quality`.
 
 ### Accounts and demo mode
 

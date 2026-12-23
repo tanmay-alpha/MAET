@@ -361,3 +361,37 @@ export const SESSION_STORAGE_KEY = "sb-supabase-auth-token";
 // ── Strategy definitions ────────────────────────────────────────────────────
 
 export const CREATED_STRATEGY_ID = "11111111-1111-4111-8111-111111111111";
+
+// ── Market breadth heatmap ──────────────────────────────────────────────────
+
+/**
+ * Approximate NIFTY 50 index weights (%): a few heavyweights and a long tail, so the narrow
+ * tiles hold long symbols (HINDUNILVR, ULTRACEMCO, HEROMOTOCO) the way the live heatmap does.
+ */
+const HEATMAP_WEIGHTS: Record<string, number> = {
+  HDFCBANK: 13, ICICIBANK: 8.8, RELIANCE: 8.5, INFY: 5, BHARTIARTL: 4.5, LT: 3.9, ITC: 3.5, TCS: 3,
+  KOTAKBANK: 2.9, AXISBANK: 2.9, SBIN: 2.8, "M&M": 2.6, BAJFINANCE: 2.3, HINDUNILVR: 1.9, SUNPHARMA: 1.6,
+  HCLTECH: 1.6, MARUTI: 1.5, NTPC: 1.4, TITAN: 1.3, ULTRACEMCO: 1.2, POWERGRID: 1.2, TATAMOTORS: 1.2,
+  TATASTEEL: 1.1, TECHM: 1, ASIANPAINT: 0.9, ADANIPORTS: 0.9, BAJAJFINSV: 0.9, GRASIM: 0.9, HINDALCO: 0.9,
+  JSWSTEEL: 0.8, ONGC: 0.8, COALINDIA: 0.8, "BAJAJ-AUTO": 0.8, NESTLEIND: 0.7, CIPLA: 0.7, SBILIFE: 0.7,
+  EICHERMOT: 0.7, HDFCLIFE: 0.7, DRREDDY: 0.7, APOLLOHOSP: 0.6, TATACONSUM: 0.6, WIPRO: 0.6, ADANIENT: 0.6,
+  BPCL: 0.5, INDUSINDBK: 0.5, HEROMOTOCO: 0.5, BRITANNIA: 0.5, DIVISLAB: 0.5, LTIM: 0.5, UPL: 0.4,
+};
+
+/** marketBreadth.getHeatmapCells (HeatmapResult, server/modules/market-breadth/service.ts). */
+export function heatmapResult() {
+  const cells = Object.entries(HEATMAP_WEIGHTS).map(([symbol, weight], i) => ({
+    symbol,
+    name: symbol,
+    sector: "Index",
+    marketCap: Math.round(weight * 4e11),
+    sizeEligible: true,
+    weight,
+    price: 1000 + i * 37.5,
+    // -2.45% … +2.45%, both signs and two-digit widths.
+    changePct: Number((((i * 7) % 50) / 10 - 2.45).toFixed(2)),
+    source: "angelone",
+    asOf: FIXED_NOW,
+  }));
+  return { available: true, universe: "ALL_NSE", cells, asOf: FIXED_NOW, generatedAt: FIXED_NOW };
+}

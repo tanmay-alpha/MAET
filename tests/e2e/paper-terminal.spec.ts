@@ -100,6 +100,20 @@ test("paper terminal: a LIMIT order sends the contract payload, lists the fixtur
   await expect(page.getByRole("row").filter({ hasText: "₹2,390.50" })).toBeVisible();
 });
 
+test("paper terminal: a resting BUY LIMIT shows as pending on the chart, not as a position", async ({ page }) => {
+  const ticket = await openSignedInTerminal(page);
+
+  await ticket.getByRole("button", { name: "LMT", exact: true }).click();
+  await ticket.getByPlaceholder("Qty e.g. 10").fill("1");
+  await priceInput(page, "Limit Price (₹)").fill("1");
+  await ticket.getByRole("button", { name: "BUY 1 RELIANCE", exact: true }).click();
+
+  await expect(page.getByRole("button", { name: "Pending Orders (1)" })).toBeVisible();
+  // The floating chart badge; the price line draws on the canvas.
+  const badge = page.getByText(/@ ₹1\.00$/);
+  await expect(badge).toHaveText("PENDING BUY @ ₹1.00");
+});
+
 test("paper terminal: a SL-LIMIT buy with its trigger above the limit is blocked with the reason", async ({
   page,
   api,

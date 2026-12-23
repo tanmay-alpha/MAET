@@ -99,6 +99,8 @@ function DataQualityPage() {
             {data.symbols.length > 0 && <SymbolQualityTable rows={data.symbols} />}
             <p className="text-[11px] text-muted-foreground">
               Fresh: the latest daily bar is at most one NSE session behind. Stale: more than one session behind. Missing: no daily bar stored.
+              Quotes are real-time only while NSE is open (09:15–15:30 IST) and the quote is minutes old; after the session the closing
+              quote reads last close, and any older quote reads stale.
               Ingestion runs, queues and dead-letter stats are on the{" "}
               <Link to="/admin/data-quality" className="text-primary hover:underline">admin data status</Link> page.
             </p>

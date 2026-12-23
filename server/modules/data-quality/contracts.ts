@@ -5,6 +5,9 @@
 
 export type Freshness = "fresh" | "stale" | "missing";
 
+/** How current a stored quote is at the report's `asOf`, against the NSE session (see classifyQuoteRecency). */
+export type QuoteRecency = "real-time" | "delayed" | "last-close" | "stale";
+
 export const DATA_QUALITY_UNIVERSES = ["nifty50", "active"] as const;
 export type DataQualityUniverse = (typeof DATA_QUALITY_UNIVERSES)[number];
 
@@ -43,6 +46,8 @@ export interface SymbolQualityRow {
   lastQuoteAt: string | null;
   quoteSource: string | null;
   quoteDelayed: boolean | null;
+  /** Null when no stored quote. */
+  quoteRecency: QuoteRecency | null;
   fundamentals: {
     /** Latest reported financial period (quarterly/annual rows, not market snapshots). */
     latestPeriod: string | null;
@@ -80,7 +85,7 @@ export interface DataQualitySummary {
   missingSessions: number;
   expectedSessions: number;
   quotesCovered: number;
-  lastQuote: { at: string; source: string; delayed: boolean } | null;
+  lastQuote: { at: string; source: string; delayed: boolean; recency: QuoteRecency } | null;
   fundamentalsCovered: number;
   fundamentalsMissingAvailability: number;
   corporateActionsCovered: number;

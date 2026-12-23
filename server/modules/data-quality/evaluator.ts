@@ -9,6 +9,7 @@ import type {
   DataQualitySummary,
   Freshness,
   PipelineGap,
+  QuoteRecency,
   SymbolQualityRow,
 } from "./contracts";
 
@@ -21,6 +22,12 @@ const FRESH_MAX_SESSIONS_BEHIND = 1;
 export const DEFAULT_WINDOW_SESSIONS = 60;
 /** Quote sources that stream exchange ticks in real time; every other source is delayed. */
 const REALTIME_QUOTE_SOURCES: Record<string, true> = { angelone: true };
+/** A real-time-source quote at most this old, while the market is open, is real-time. */
+const REAL_TIME_QUOTE_MAX_AGE_MS = 5 * 60_000;
+/** Delayed feeds (Yahoo) trail NSE by about 15 minutes; older quotes in an open session are stale. */
+const DELAYED_QUOTE_MAX_AGE_MS = 20 * 60_000;
+/** A quote stamped from 15:25 IST on is its session's closing quote. */
+const CLOSING_QUOTE_FROM_IST_MINUTES = SESSION_CLOSE_IST_MINUTES - 5;
 
 // ---------------------------------------------------------------------------
 // Calendar
@@ -160,6 +167,27 @@ export function isDelayedQuoteSource(source: string): boolean {
   return REALTIME_QUOTE_SOURCES[source] !== true;
 }
 
+/**
+ * How current a stored quote is at `now`, judged by its timestamp against the NSE session, not
+ * by its source alone. Real-time needs an open market, a real-time source and a quote minutes
+ * old. With the market shut, a quote from the close of the latest completed session (or later)
+ * is the last close; any other quote is stale.
+ */
+export function classifyQuoteRecency(
+  quote: { at: string; delayed: boolean },
+  now: Date,
+  calendar: Pick<CalendarContext, "latestCompletedSession" | "holidays">,
+): QuoteRecency {
+  const at = new Date(quote.at);
+  if (computePhase(now, calendar.holidays) === "OPEN") {
+    const age = Math.max(0, now.getTime() - at.getTime());
+    if (age <= REAL_TIME_QUOTE_MAX_AGE_MS) return quote.delayed ? "delayed" : "real-time";
+    return age <= DELAYED_QUOTE_MAX_AGE_MS ? "delayed" : "stale";
+  }
+  const atClose = istDateKey(at) >= calendar.latestCompletedSession && istClock(at).minutes >= CLOSING_QUOTE_FROM_IST_MINUTES;
+  return atClose ? "last-close" : "stale";
+}
+
 export function summarize(rows: readonly SymbolQualityRow[]): DataQualitySummary {
   const summary: DataQualitySummary = {
     symbols: rows.length,
@@ -187,10 +215,10 @@ export function summarize(rows: readonly SymbolQualityRow[]): DataQualitySummary
     summary.zeroVolumeBars += row.zeroVolumeBars;
     summary.missingSessions += row.missingSessions;
     summary.expectedSessions += row.expectedSessions;
-    if (row.lastQuoteAt !== null && row.quoteSource !== null) {
+    if (row.lastQuoteAt !== null && row.quoteSource !== null && row.quoteRecency !== null) {
       summary.quotesCovered++;
       if (summary.lastQuote === null || row.lastQuoteAt > summary.lastQuote.at) {
-        summary.lastQuote = { at: row.lastQuoteAt, source: row.quoteSource, delayed: row.quoteDelayed ?? true };
+        summary.lastQuote = { at: row.lastQuoteAt, source: row.quoteSource, delayed: row.quoteDelayed ?? true, recency: row.quoteRecency };
       }
     }
     if (row.fundamentals.financialRows > 0) summary.fundamentalsCovered++;
