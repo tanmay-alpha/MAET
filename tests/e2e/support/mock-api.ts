@@ -491,7 +491,7 @@ export class MockApi {
     }
     const email = inputValue(body, "email");
     const password = inputValue(body, "password");
-    if (typeof email !== "string" || typeof password !== "string" || password.length < 6) {
+    if (typeof email !== "string" || typeof password !== "string" || password.length < 8) {
       return json(route, 400, { message: "Enter an email address and password." });
     }
     const address = email.trim().toLowerCase();

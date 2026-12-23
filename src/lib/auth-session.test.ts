@@ -6,6 +6,7 @@ import {
   requestPasswordReset,
   updatePassword,
   goTrueErrorMessage,
+  passwordRecoveryPending,
   safeRedirectPath,
   signInWithPassword,
   signOut,
@@ -284,20 +285,14 @@ describe("Supabase email + password auth", () => {
     test("a token GoTrue rejects is stripped but not stored", async () => {
       landOn("/#access_token=forged&refresh_token=forged");
       respond = () => json(401, { code: 401, error_code: "bad_jwt", msg: "invalid JWT" });
-      expect(await consumeAuthRedirect(replaceUrl)).toEqual({
-        kind: "error",
-        message: "This sign-in link is no longer valid. Sign in with your email and password.",
-      });
+      expect(await consumeAuthRedirect(replaceUrl)).toEqual({ kind: "error", code: "invalid_link" });
       expect(replaced).toEqual(["/"]);
       expect(hasStoredSession()).toBe(false);
     });
 
     test("an error fragment is stripped and reported without any request", async () => {
       landOn("/#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired");
-      expect(await consumeAuthRedirect(replaceUrl)).toEqual({
-        kind: "error",
-        message: "This email link is invalid or has expired. Sign in, or sign up again to get a new link.",
-      });
+      expect(await consumeAuthRedirect(replaceUrl)).toEqual({ kind: "error", code: "otp_expired" });
       expect(replaced).toEqual(["/"]);
       expect(calls).toHaveLength(0);
     });
@@ -308,6 +303,39 @@ describe("Supabase email + password auth", () => {
       expect(await consumeAuthRedirect(replaceUrl)).toEqual({ kind: "password-recovery" });
       expect(replaced).toEqual(["/login"]);
       expect(storedSessionIdentity()).toBe("user-3");
+      expect(passwordRecoveryPending()).toBe(true);
+    });
+
+    test("a link for a different user does not replace the session this tab is signed in to", async () => {
+      storeSession({ ...goTrueSession("a@example.com"), expires_at: Math.floor(Date.now() / 1000) + 3600 });
+      landOn("/dashboard#access_token=b-access&refresh_token=b-refresh&expires_in=3600&token_type=bearer&type=magiclink");
+      respond = () => json(200, { id: "user-b", email: "b@example.com", aud: "authenticated" });
+
+      expect(await consumeAuthRedirect(replaceUrl)).toEqual({ kind: "error", code: "other_account" });
+      expect(replaced).toEqual(["/dashboard"]);
+      expect(storedSessionIdentity()).toBe("user-1");
+      expect(storedSessionEmail()).toBe("a@example.com");
+      expect(JSON.parse(storage.getItem(SESSION_KEY)!).access_token).toBe("access-1");
+    });
+
+    test("a password-reset link for a different user does not open the new-password form", async () => {
+      storeSession({ ...goTrueSession("a@example.com"), expires_at: Math.floor(Date.now() / 1000) + 3600 });
+      landOn("/login#access_token=b-access&refresh_token=b-refresh&expires_in=3600&token_type=bearer&type=recovery");
+      respond = () => json(200, { id: "user-b", email: "b@example.com", aud: "authenticated" });
+
+      expect(await consumeAuthRedirect(replaceUrl)).toEqual({ kind: "error", code: "other_account" });
+      expect(storedSessionIdentity()).toBe("user-1");
+      expect(passwordRecoveryPending()).toBe(false);
+    });
+
+    test("a link for the user already signed in replaces the session as before", async () => {
+      storeSession({ ...goTrueSession("a@example.com"), expires_at: Math.floor(Date.now() / 1000) + 3600 });
+      landOn("/#access_token=new-access&refresh_token=new-refresh&expires_in=3600&token_type=bearer&type=recovery");
+      respond = () => json(200, { id: "user-1", email: "a@example.com", aud: "authenticated" });
+
+      expect(await consumeAuthRedirect(replaceUrl)).toEqual({ kind: "password-recovery" });
+      expect(JSON.parse(storage.getItem(SESSION_KEY)!).access_token).toBe("new-access");
+      expect(passwordRecoveryPending()).toBe(true);
     });
 
     test("an ordinary anchor is left in place", async () => {
@@ -316,6 +344,57 @@ describe("Supabase email + password auth", () => {
       expect(replaced).toEqual([]);
       expect(calls).toHaveLength(0);
     });
+  });
+
+  describe("passwordRecoveryPending", () => {
+    const recover = async () => {
+      Object.assign(window, { location: { pathname: "/login", search: "", hash: "#access_token=r-access&refresh_token=r-refresh&expires_in=3600&type=recovery" } });
+      respond = () => json(200, { id: "user-1", email: "trader@example.com", aud: "authenticated" });
+      expect(await consumeAuthRedirect(() => {})).toEqual({ kind: "password-recovery" });
+    };
+
+    test("a session signed in any other way may not use the new-password form", async () => {
+      respond = () => json(200, goTrueSession());
+      expect(await signInWithPassword("trader@example.com", "hunter22")).toEqual({ ok: true });
+      expect(passwordRecoveryPending()).toBe(false);
+
+      Object.assign(window, { location: { pathname: "/", search: "", hash: "#access_token=l-access&refresh_token=l-refresh&expires_in=3600&type=magiclink" } });
+      respond = () => json(200, { id: "user-1", email: "trader@example.com" });
+      expect(await consumeAuthRedirect(() => {})).toEqual({ kind: "signed-in" });
+      expect(passwordRecoveryPending()).toBe(false);
+    });
+
+    test("is consumed once the new password is saved", async () => {
+      await recover();
+      respond = () => json(200, { id: "user-1" });
+      expect(await updatePassword("n3w-passw0rd")).toEqual({ ok: true });
+      expect(passwordRecoveryPending()).toBe(false);
+    });
+
+    test("is kept when saving the new password fails", async () => {
+      await recover();
+      respond = () => json(422, { code: 422, error_code: "same_password" });
+      expect((await updatePassword("hunter22")).ok).toBe(false);
+      expect(passwordRecoveryPending()).toBe(true);
+    });
+
+    test("ends with sign-out, and does not carry over to the next session", async () => {
+      await recover();
+      respond = () => new Response(null, { status: 204 });
+      await signOut();
+      expect(passwordRecoveryPending()).toBe(false);
+      respond = () => json(200, goTrueSession());
+      expect(await signInWithPassword("trader@example.com", "hunter22")).toEqual({ ok: true });
+      expect(passwordRecoveryPending()).toBe(false);
+    });
+
+    test("does not follow the session to another user", async () => {
+      await recover();
+      // Another tab signs in as someone else; localStorage is shared, sessionStorage is not.
+      storeSession({ ...goTrueSession("other@example.com"), user: { id: "user-2", email: "other@example.com" }, expires_at: Math.floor(Date.now() / 1000) + 3600 });
+      expect(passwordRecoveryPending()).toBe(false);
+    });
+
   });
 
   describe("password reset", () => {

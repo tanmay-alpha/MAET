@@ -703,7 +703,7 @@ Vite reads `.env` from the repository root (`src/vite.config.ts` sets `root: "..
 | `PAPER_EXECUTION_ALLOW_DELAYED` | `false` | Allow paper fills against delayed (Yahoo) quotes |
 | `PAPER_INITIAL_CASH_INR` | `1000000` | Starting cash of a paper account (₹10 lakh) |
 | `RATE_LIMIT_ENABLED` | `true` | Token-bucket rate limiting on `/api/*` |
-| `RATE_LIMIT_STORE` | `memory` | `memory` (per instance) or `redis` (shared, atomic Lua; falls back to memory) |
+| `RATE_LIMIT_STORE` | `memory` | `memory` (per instance) or `redis` (shared, atomic Lua; falls back to memory). Also holds the sign-up limit (5 per hour per client IP); only `redis` keeps it across restarts and spin-downs |
 | `RATE_LIMIT_IP_CAPACITY`, `RATE_LIMIT_IP_REFILL_PER_SEC` | `300`, `5` | Per-client-IP bucket |
 | `RATE_LIMIT_USER_CAPACITY`, `RATE_LIMIT_USER_REFILL_PER_SEC` | `120`, `2` | Per-signed-in-user bucket |
 | `MARKET_STREAM_MAX_PER_IP` | `20` | Live market streams one client address may hold |

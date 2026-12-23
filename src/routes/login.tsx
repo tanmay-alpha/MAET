@@ -2,8 +2,10 @@ import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { MailCheck } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { useSessionEmail, useSessionExpired, useSignedIn } from "@/hooks/use-signed-in";
+import { authErrorMessage } from "@/lib/auth-fragment";
 import {
   SIGN_IN_NOT_CONFIGURED_MESSAGE,
+  passwordRecoveryPending,
   requestPasswordReset,
   safeRedirectPath,
   signInWithPassword,
@@ -14,9 +16,11 @@ import {
 import { supabaseAuthConfig } from "@/lib/auth-token";
 
 export const Route = createFileRoute("/login")({
-  // authError: why an email link (sign-up confirmation, magic link) could not sign in; set by
-  // the root route after it strips the auth fragment Supabase redirected back with.
+  // authError: a code for why an email link (sign-up confirmation, magic link) could not sign
+  // in; set by the root route after it strips the auth fragment Supabase redirected back with.
+  // Only the fixed line for a known code is shown, never text from the URL.
   // setPassword: the root route signed in from a password-reset link; choose a new password.
+  // Honoured only while this tab's session came from that link (passwordRecoveryPending).
   validateSearch: (search: Record<string, unknown>): { redirect?: string; authError?: string; setPassword?: string } => ({
     ...(typeof search.redirect === "string" ? { redirect: search.redirect } : {}),
     ...(typeof search.authError === "string" ? { authError: search.authError } : {}),
@@ -28,7 +32,7 @@ export const Route = createFileRoute("/login")({
 
 type Mode = "sign-in" | "sign-up" | "reset";
 
-const MIN_PASSWORD_LENGTH = 6;
+const MIN_PASSWORD_LENGTH = 8;
 
 const INPUT_CLASS =
   "w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary/60 focus:outline-none disabled:opacity-60";
@@ -43,6 +47,10 @@ function LoginPage() {
   const email = useSessionEmail();
   const expired = useSessionExpired();
   const configured = supabaseAuthConfig() !== null;
+  // Read on every render: signed out (as in the server render) it is false without touching
+  // sessionStorage, and the reset link sets it before storing the session that re-renders here.
+  const recovering = signedIn && passwordRecoveryPending();
+  const authErrorLine = authError === undefined ? null : authErrorMessage(authError, email);
 
   const [mode, setMode] = useState<Mode>("sign-in");
   const [pending, setPending] = useState(false);
@@ -54,6 +62,11 @@ function LoginPage() {
   // the password to the page itself. Keep it disabled until hydration.
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => setHydrated(true), []);
+  // ?setPassword=1 without a reset link opened in this tab: just the signed-in destination.
+  const strayPasswordForm = signedIn && !!setPassword && !recovering && !passwordUpdated;
+  useEffect(() => {
+    if (strayPasswordForm) router.history.replace(destination);
+  }, [strayPasswordForm, router, destination]);
 
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -118,7 +131,7 @@ function LoginPage() {
         </Link>
       </>
     );
-  } else if (signedIn && setPassword && !passwordUpdated) {
+  } else if (recovering && setPassword && !passwordUpdated) {
     body = (
       <>
         <h1 className="text-lg font-semibold">Set a new password</h1>
@@ -150,6 +163,11 @@ function LoginPage() {
         <p role={passwordUpdated ? "status" : undefined} className="mt-2 break-words text-sm text-muted-foreground">
           {passwordUpdated ? "Your new password is saved and you're signed in." : email ? `Signed in as ${email}.` : "This browser holds a session."}
         </p>
+        {authErrorLine && !passwordUpdated ? (
+          <p role="alert" className="mt-3 rounded border border-bear/40 bg-bear/10 px-3 py-2 text-xs text-bear">
+            {authErrorLine}
+          </p>
+        ) : null}
         <a href={destination} className={`${PRIMARY_BUTTON} mt-4 inline-block text-center`}>
           Continue
         </a>
@@ -223,9 +241,9 @@ function LoginPage() {
             Your session expired. Sign in again to continue.
           </p>
         ) : null}
-        {authError && signingIn ? (
+        {authErrorLine && signingIn ? (
           <p role="alert" className="mt-3 rounded border border-bear/40 bg-bear/10 px-3 py-2 text-xs text-bear">
-            {authError}
+            {authErrorLine}
           </p>
         ) : null}
         <form method="post" onSubmit={(event) => void onSubmit(event)} className="mt-4 space-y-3">
