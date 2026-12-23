@@ -31,6 +31,8 @@ import { loadQuote } from "../domain/market/quote-service";
 import { classifyByMarketCapRank } from "../domain/fundamentals/classification";
 import { calculateFundamentalRatios } from "../domain/fundamentals/ratios";
 import { runCorporateActionIngestion, TRACKED_CORPORATE_ACTION_SYMBOLS } from "../modules/corporate-actions/ingest";
+import { startIngestionRun, completeIngestionRun } from "./ingestion-engine/writers/supabase-writer";
+import { randomUUID } from "node:crypto";
 import type { Candle } from "@shared/types";
 import { lt, sql } from "drizzle-orm";
 
@@ -214,14 +216,43 @@ export class DailyProcessor {
       startTime: Date.now(),
     };
     const log = getLog();
+    const runId = randomUUID();
+    const startedAt = new Date(stats.startTime);
+    let runStarted = false;
+
+    const completeRun = async (status: "success" | "partial" | "failed", errorMessage?: string) => {
+      if (!runStarted) return;
+      await completeIngestionRun({
+        runId,
+        status,
+        startedAt,
+        symbolsAttempted: this.symbols.length,
+        symbolsSucceeded: stats.symbolsProcessed,
+        symbolsFailed: this.syncMarketData ? this.symbols.length - stats.symbolsProcessed : stats.fundamentalsFailed.length,
+        recordsInserted: stats.candlesWritten,
+        errorMessage,
+      });
+    };
 
     try {
+      if (!this.dryRun) {
+        await startIngestionRun({
+          runId,
+          source: "daily-processor",
+          pipeline: "daily_processor",
+          metadata: { symbols: this.symbols, timeframes: this.timeframes, backfillDays: this.backfillDays },
+        });
+        runStarted = true;
+      }
       log.info({ symbols: this.symbols.length, timeframes: this.timeframes }, "starting daily processor");
       if (this.syncCompanyMaster) {
         stats.companiesSynced = await this.syncCompanyMasterEntries(log);
       }
       if (this.syncMarketData) {
         await this.processSymbols(stats, log);
+        if (stats.symbolsProcessed === 0) {
+          throw new Error(`Every symbol failed during daily market-data ingestion: ${stats.errors.join("; ")}`);
+        }
       }
       if (this.syncFundamentals) {
         await this.processFundamentals(stats, log);
@@ -235,9 +266,13 @@ export class DailyProcessor {
       if (this.cleanupEnabled) {
         await this.cleanupStaleData(stats, log);
       }
+      const partial = stats.errors.length > 0 || stats.fundamentalsFailed.length > 0 || stats.corporateActionsFailed.length > 0;
+      await completeRun(partial ? "partial" : "success", partial ? stats.errors.join("; ") : undefined);
     } catch (err) {
       log.error({ err }, "daily processor fatal error");
       stats.errors.push(String(err));
+      await completeRun("failed", stats.errors.join("; "));
+      throw err;
     } finally {
       this.running = false;
       const elapsed = ((Date.now() - stats.startTime) / 1000).toFixed(1);
