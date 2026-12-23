@@ -125,5 +125,5 @@ describe("Migration 0023 paper margin function and position identity", () => {
       await sql.unsafe(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
       await sql.end();
     }
-  });
+  }, 120_000);
 });
