@@ -101,6 +101,49 @@ Run from a trusted machine, never from CI. `server/scripts/apply-migrations.ts` 
 
 A database whose earlier migrations were applied by hand has no `_applied_migrations` table; the runner would create it and apply **every** file, and not every historical migration is safe to re-run. Before the first run, create `public._applied_migrations (name text primary key, applied_at timestamptz not null default now())` and insert the names of the files that database already has. On Supabase the runner leaves the existing `auth` schema, `auth.uid()` and roles untouched and only creates stand-ins where they are missing (it checks for `auth.users` first, because Supabase does not grant `postgres` CREATE on schema `auth`).
 
+## Encrypted database backups (Supabase Free)
+
+Supabase Free has **no automatic backups or PITR**. `Encrypted database backup` (`.github/workflows/db-backup.yml`) takes a logical backup daily at **03:23 UTC**, and supports `workflow_dispatch`. GitHub schedules are best-effort; monitor failed or missing runs and enable Actions failure notifications. The schedule starts only after this workflow reaches `main`; trigger it manually once after merging.
+
+- **Coverage:** every schema object and every row in `public` and `auth`, including Supabase Auth users and paper accounts, orders, fills and ledger entries. The `postgres:17` Docker image supplies `pg_dump` for production PostgreSQL 17.12. The source connection is forced read-only and uses the **session** pooler (5432), never the app's transaction pooler (6543).
+- **Platform exclusions:** `storage`, `realtime`, `vault`, `supabase_functions` and other Supabase-managed schemas are not application stores. On 2026-12-24, storage buckets/objects/multipart uploads/vector indexes, realtime messages/subscriptions and vault secrets were empty; the only rows in the omitted tables were Supabase's own storage/realtime migration history. Reassess coverage before using those services for app data. This is not a complete Supabase project/configuration or object-storage backup.
+- **Encryption:** pg_dump's compressed custom archive is encrypted with GPG symmetric **AES256**, using a randomly generated 48-byte (base64) passphrase and GPG's passphrase KDF/integrity protection. Symmetric encryption keeps recovery independent of a private-key installation; the high-entropy passphrase must be retained separately. Only `*.dump.gpg` is uploaded, never plaintext. The passphrase is fed on stdin, credentials go through environment variables, and diagnostics that could contain secrets are withheld. Plaintext temporary files are removed on success or failure.
+- **Retention/location:** repository **Actions → Encrypted database backup → successful run → Artifacts → `database-backup-<run-id>-<attempt>`**, retained for **30 days**. Repository readers may download the encrypted artifact; it is not usable without the passphrase. Keep an additional independently stored encrypted copy if recovery must survive repository/account loss.
+- **Secrets:** Actions secrets `BACKUP_DATABASE_URL` (same production pooler host/credentials, port 5432, `sslmode=require`) and `BACKUP_PASSPHRASE`. The owner's decryption copy is in the gitignored `C:/Users/TANMAY/OneDrive/Desktop/maet/.env.backup.local`. Store that passphrase in an owner-controlled password manager as well; losing it makes existing artifacts unrecoverable. Rotating it requires retaining old passphrases for older artifacts.
+- **Failure behavior:** missing secrets, dump/encryption errors, and missing/failed artifact uploads fail the job. No failure is converted to success.
+
+### Restore an artifact into an isolated database
+
+Requirements: Bun, Docker, GPG, authenticated `gh` with repository Actions read access, and an empty PostgreSQL **16+** target accessible from Docker. Never restore untrusted dumps. The script refuses both current production hostnames (session/transaction pooler and direct endpoint), rejects URL host overrides/multi-host lists, and refuses a nonempty target. Keep the production-host guard in `scripts/backup-common.ts` current if production moves. It does not support restoring directly over the live Supabase project.
+
+From the repository root in Bash/Git Bash (the local `maet-pg` container exposes 55432):
+
+```bash
+# Never enable shell tracing while loading secrets.
+set +x
+set -a
+source C:/Users/TANMAY/OneDrive/Desktop/maet/.env.backup.local
+set +a
+
+gh run list --repo tanmay-alpha/MAET --workflow db-backup.yml --status success --limit 5
+# Set RUN_ID to the successful backup run's numeric ID.
+RUN_ID='<run-id>'
+docker exec maet-pg createdb -U postgres --template=template0 maet_restore
+export RESTORE_DATABASE_URL='postgresql://postgres:postgres@host.docker.internal:55432/maet_restore?sslmode=disable'
+bun --no-env-file run scripts/restore-backup.ts --run-id "$RUN_ID"
+
+# Counts only; no user records or credentials are printed.
+docker exec maet-pg psql -U postgres -d maet_restore -c \
+  'SELECT count(*) FROM auth.users; SELECT count(*) FROM public.paper_accounts; SELECT count(*) FROM public.paper_orders; SELECT count(*) FROM public.paper_ledger_entries;'
+unset BACKUP_PASSPHRASE RESTORE_DATABASE_URL
+```
+
+For an already-downloaded artifact, replace `--run-id "$RUN_ID"` with `--file /path/to/maet-....dump.gpg` after extracting the artifact ZIP. Download, decryption and restore errors exit nonzero. The script removes its decrypted archive/SQL and downloaded temporary files even on failure.
+
+Restoration is a single transaction into an empty database. It creates `extensions` with `pgcrypto`/`uuid-ossp` and missing `anon`, `authenticated`, `service_role` **NOLOGIN** roles on vanilla Postgres, and restores the real `auth` schema/functions from the archive. On PostgreSQL 16 it comments only the PG17-only `transaction_timeout` header setting. Original object ownership/grants are retained in the backup but deliberately not applied to the isolated target (`--no-owner --no-privileges`); tables belong to the restore account, with RLS policies preserved. This is a recovery inspection database, not a replacement Supabase Auth service. Provision/review Supabase roles, permissions, extensions and Auth configuration separately before any reviewed cutover; do not point the app at this superuser-owned local restore.
+
+The 2026-12-24 read-only production drill restored into local `maet-pg` PostgreSQL 16.16. Production/restored counts matched: `auth.users=1`, `public.users=1`, `paper_accounts=1`, `paper_orders=1`, `paper_ledger_entries=1`, `companies=2471`.
+
 ## Runbook: restoring the data stores
 
 On 2026-11-09 both stores the Render service pointed at no longer existed (NXDOMAIN): `/api/ready` answered 503 with `database=false, redis=false`. They were restored on 2026-12-05 by provisioning new free resources through the Vercel Marketplace (`vercel install supabase`, `vercel install upstash/upstash-kv`), which also sets the Vercel env vars. To do it again:

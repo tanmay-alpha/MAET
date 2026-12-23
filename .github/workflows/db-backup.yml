@@ -1,0 +1,38 @@
+name: Encrypted database backup
+
+on:
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-database-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: oven-sh/setup-bun@v2
+      - name: Dump public and auth with PostgreSQL 17, compress, and encrypt
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        # Docker's postgres:17 supplies the matching pg_dump; the runner supplies GPG.
+        run: bun --no-env-file run scripts/backup-database.ts
+      - name: Upload encrypted backup only
+        uses: actions/upload-artifact@v4
+        with:
+          name: database-backup-${{ github.run_id }}-${{ github.run_attempt }}
+          path: backup-output/*.dump.gpg
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
+      - name: Remove runner backup files
+        if: always()
+        run: rm -rf backup-output
