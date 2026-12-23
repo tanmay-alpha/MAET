@@ -123,6 +123,14 @@ export class TrpcRequestError extends Error {
 export const SERVICE_UNAVAILABLE_MESSAGE = "The service is temporarily unavailable. Try again in a moment.";
 export const REQUEST_FAILED_MESSAGE = "The server couldn't complete this request. Try again in a moment.";
 export const UNSUPPORTED_REQUEST_MESSAGE = "This feature isn't available on the server right now. Refresh the page and try again.";
+export const PAYLOAD_TOO_LARGE_MESSAGE = "This request is too large to send. Reduce its size and try again.";
+
+/** Shown for a rate-limited request without a tRPC message (the API middleware answers 429 before tRPC runs). */
+export function rateLimitedMessage(retryAfterSeconds: number | undefined): string {
+  return retryAfterSeconds
+    ? `Too many requests. Wait ${retryAfterSeconds} second${retryAfterSeconds === 1 ? "" : "s"} and try again.`
+    : "Too many requests. Wait a moment and try again.";
+}
 
 // Codes whose messages the server writes for the user (validation, limits, state conflicts).
 const USER_FACING_CODES: Record<string, true> = {
@@ -137,10 +145,18 @@ const USER_FACING_CODES: Record<string, true> = {
 };
 
 /** The message to show for a failed call: the server's own text for user-facing errors, plain language otherwise. */
-function userFacingTrpcMessage(httpStatus: number, code: string | undefined, serverMessage: string | undefined): string {
+function userFacingTrpcMessage(
+  httpStatus: number,
+  code: string | undefined,
+  serverMessage: string | undefined,
+  retryAfterSeconds: number | undefined,
+): string {
   // tRPC's own routing error (client/server version skew), not a missing resource.
   if (serverMessage && /procedure on path/u.test(serverMessage)) return UNSUPPORTED_REQUEST_MESSAGE;
   if (code && USER_FACING_CODES[code] && serverMessage) return serverMessage;
+  // Middleware rejections (rate limit, body size) carry no tRPC code; say what the user can do about them.
+  if (httpStatus === 429) return rateLimitedMessage(retryAfterSeconds);
+  if (httpStatus === 413) return PAYLOAD_TOO_LARGE_MESSAGE;
   if (code === "SERVICE_UNAVAILABLE" || code === "TIMEOUT" || httpStatus === 502 || httpStatus === 503 || httpStatus === 504) {
     return SERVICE_UNAVAILABLE_MESSAGE;
   }
@@ -151,7 +167,14 @@ async function toRequestError(res: Response, fallback: string): Promise<TrpcRequ
   const errorData = (await res.json().catch(() => ({}))) as { error?: { message?: string; data?: { code?: string } } };
   const code = errorData.error?.data?.code;
   const detail = errorData.error?.message || `${fallback}: ${res.status} ${res.statusText}`;
-  return new TrpcRequestError(userFacingTrpcMessage(res.status, code, errorData.error?.message), res.status, code, detail);
+  const retryAfter = Number(res.headers.get("retry-after"));
+  const retryAfterSeconds = Number.isInteger(retryAfter) && retryAfter > 0 ? retryAfter : undefined;
+  return new TrpcRequestError(
+    userFacingTrpcMessage(res.status, code, errorData.error?.message, retryAfterSeconds),
+    res.status,
+    code,
+    detail,
+  );
 }
 
 async function trpcQuery<T>(path: string, queryParams?: Record<string, any>): Promise<T> {
