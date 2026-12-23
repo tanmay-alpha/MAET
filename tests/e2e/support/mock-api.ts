@@ -33,6 +33,7 @@ import {
   SUPABASE_ORIGIN,
   USER_ID,
   candlesFor,
+  heatmapResult,
   paperAccountRow,
   paperLedgerRow,
   paperOrderRow,
@@ -606,6 +607,7 @@ export class MockApi {
   }
 
   private registerDefaults() {
+    this.onQuery("marketBreadth.getHeatmapCells", () => heatmapResult());
     this.onQuery("paperTrading.getState", () => ({
       account: this.account,
       positions: [],
