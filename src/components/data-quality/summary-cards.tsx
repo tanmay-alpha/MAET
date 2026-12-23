@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { DataQualityReport } from "../../../server/modules/data-quality/contracts";
 import { sourceName } from "@/lib/quote-source";
-import { QuoteDelayBadge, formatIst } from "./badges";
+import { QuoteRecencyBadge, formatIst } from "./badges";
 
 function Card({ title, value, children }: { title: string; value: ReactNode; children?: ReactNode }) {
   return (
@@ -44,7 +44,8 @@ export function SummaryCards({ report }: { report: DataQualityReport }) {
       <Card title="Last quote" value={lastQuote ? <span className="text-base">{formatIst(lastQuote.at)}</span> : "—"}>
         {lastQuote ? (
           <span className="flex flex-wrap items-center gap-1" data-testid="last-quote-source">
-            {sourceName(lastQuote.source)} <QuoteDelayBadge delayed={lastQuote.delayed} />
+            {sourceName(lastQuote.source)}{" "}
+            <QuoteRecencyBadge recency={lastQuote.recency} at={lastQuote.at} delayed={lastQuote.delayed} />
           </span>
         ) : (
           "No stored quote snapshots"

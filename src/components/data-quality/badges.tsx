@@ -1,5 +1,5 @@
 import { AlertOctagon, AlertTriangle, CheckCircle2, Clock, Info, XCircle } from "lucide-react";
-import type { Freshness, PipelineGapSeverity } from "../../../server/modules/data-quality/contracts";
+import type { Freshness, PipelineGapSeverity, QuoteRecency } from "../../../server/modules/data-quality/contracts";
 
 const FRESHNESS: Record<Freshness, { label: string; className: string; Icon: typeof CheckCircle2 }> = {
   fresh: { label: "Fresh", className: "border-bull/40 bg-bull/10 text-bull", Icon: CheckCircle2 },
@@ -38,15 +38,27 @@ export function SeverityBadge({ severity }: { severity: PipelineGapSeverity }) {
   );
 }
 
-/** "Delayed" / "Real-time" label for a quote source. */
-export function QuoteDelayBadge({ delayed }: { delayed: boolean }) {
+const RECENCY: Record<QuoteRecency, { label: string; className: string }> = {
+  "real-time": { label: "Real-time", className: "border-bull/40 text-bull" },
+  delayed: { label: "Delayed", className: "border-amber-500/40 text-amber-400" },
+  "last-close": { label: "Last close", className: "border-border text-muted-foreground" },
+  stale: { label: "Stale", className: "border-amber-500/40 text-amber-400" },
+};
+
+/**
+ * "Real-time" / "Delayed" / "Last close" / "Stale" for a stored quote: the report judges it by its
+ * timestamp against the NSE session at `asOf`, not by the feed alone.
+ */
+export function QuoteRecencyBadge({ recency, at, delayed }: { recency: QuoteRecency; at: string; delayed: boolean }) {
+  const { label, className } = RECENCY[recency];
   return (
     <span
-      className={`inline-flex items-center rounded border px-1 py-px text-[10px] font-semibold uppercase tracking-wide ${
-        delayed ? "border-amber-500/40 text-amber-400" : "border-bull/40 text-bull"
-      }`}
+      data-testid="quote-recency"
+      data-recency={recency}
+      title={`Quote from ${formatIst(at)} · ${delayed ? "delayed" : "real-time"} feed`}
+      className={`inline-flex items-center rounded border px-1 py-px text-[10px] font-semibold uppercase tracking-wide ${className}`}
     >
-      {delayed ? "Delayed" : "Real-time"}
+      {label}
     </span>
   );
 }

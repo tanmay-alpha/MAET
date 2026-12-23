@@ -26,6 +26,7 @@ import {
   latestCompletedSession,
   recentSessions,
   summarize,
+  classifyQuoteRecency,
 } from "./evaluator";
 import {
   ACTIVE_UNIVERSE_CAP,
@@ -114,6 +115,10 @@ export async function buildDataQualityReport(universe: ResolvedUniverse, options
       lastQuoteAt: quote?.lastQuoteAt ?? null,
       quoteSource: quote?.quoteSource ?? null,
       quoteDelayed: quote?.quoteSource ? isDelayedQuoteSource(quote.quoteSource) : null,
+      quoteRecency:
+        quote?.lastQuoteAt && quote.quoteSource
+          ? classifyQuoteRecency({ at: quote.lastQuoteAt, delayed: isDelayedQuoteSource(quote.quoteSource) }, now, calendar)
+          : null,
       fundamentals: {
         latestPeriod: fundamentals?.latestPeriod ?? null,
         latestPeriodType: fundamentals?.latestPeriodType ?? null,

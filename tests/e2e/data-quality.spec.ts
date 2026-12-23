@@ -29,12 +29,12 @@ for (const viewport of VIEWPORTS) {
     await expect(page.getByRole("heading", { name: "Market data quality", level: 1 })).toBeVisible();
     await expect(page.getByTestId("report-meta")).toContainText("2026-11-05");
 
-    // Summary cards: coverage, counts in words, last quote with source and a delayed label.
+    // Summary cards: coverage, counts in words, last quote with source and its recency.
     const summary = page.getByRole("region", { name: "Summary" });
     await expect(summary).toContainText("75%");
     await expect(page.getByTestId("freshness-counts")).toHaveText("2 fresh · 1 stale · 1 missing");
     await expect(page.getByTestId("last-quote-source")).toContainText("Yahoo");
-    await expect(page.getByTestId("last-quote-source")).toContainText("Delayed");
+    await expect(page.getByTestId("last-quote-source")).toContainText("Last close");
 
     // Freshness badges carry text, not just colour.
     await expect(row(page, "TCS").getByTestId("freshness-badge")).toHaveText("Fresh");
@@ -58,6 +58,26 @@ for (const viewport of VIEWPORTS) {
     await page.screenshot({ path: `test-results/data-quality/data-quality-${viewport.width}.png`, fullPage: true });
   });
 }
+
+test("data quality: an old real-time-source quote is labelled stale, not real-time", async ({ page }) => {
+  const mock = await mockDataQualityReport(page);
+  // Production on 24 Dec 00:08 IST: an Angel One quote stored 21 Dec 16:08 IST (56 h earlier).
+  mock.report.asOf = "2026-12-23T18:38:00.000Z";
+  mock.report.calendar.latestCompletedSession = "2026-12-23";
+  mock.report.summary.lastQuote = { at: "2026-12-21T10:38:00.000Z", source: "angelone", delayed: false, recency: "stale" };
+  mock.report.symbols = mock.report.symbols.map((symbolRow) =>
+    symbolRow.lastQuoteAt
+      ? { ...symbolRow, lastQuoteAt: "2026-12-21T10:38:00.000Z", quoteSource: "angelone", quoteDelayed: false, quoteRecency: "stale" as const }
+      : symbolRow,
+  );
+  await page.goto("/data-quality");
+
+  await expect(page.getByTestId("last-quote-source")).toContainText("Stale");
+  // TCS has fresh candles, so "Stale" in its row is the quote label.
+  await expect(row(page, "TCS")).toContainText("Stale");
+  await expect(page.getByText("Real-time", { exact: true })).toHaveCount(0);
+  await expect(row(page, "TCS").getByTitle(/^Quote from 21 Dec, 16:08 IST/)).toBeVisible();
+});
 
 test("data quality: sort and filter the symbol table", async ({ page }) => {
   await mockDataQualityReport(page);

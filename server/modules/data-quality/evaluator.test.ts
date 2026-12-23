@@ -4,6 +4,7 @@ import type { SymbolQualityRow } from "./contracts";
 import {
   barIssues,
   classifyFreshness,
+  classifyQuoteRecency,
   detectPipelineGaps,
   evaluateCoverage,
   isDelayedQuoteSource,
@@ -160,6 +161,41 @@ describe("quotes", () => {
     expect(isDelayedQuoteSource("nse")).toBe(true);
     expect(isDelayedQuoteSource("constructor")).toBe(true);
   });
+
+  const recencyAt = (quoteAt: Date, delayed: boolean, now: Date) =>
+    classifyQuoteRecency({ at: quoteAt.toISOString(), delayed }, now, { latestCompletedSession: latestCompletedSession(now, HOLIDAYS), holidays: HOLIDAYS });
+
+  it("calls a 56-hour-old real-time-source quote stale, not real-time (LIVE-2)", () => {
+    expect(recencyAt(ist("2026-12-21T16:08:00"), false, ist("2026-12-24T00:08:00"))).toBe("stale");
+    // A quote from two weeks back, viewed during market hours.
+    expect(recencyAt(ist("2026-12-11T15:29:00"), false, ist("2026-12-23T11:00:00"))).toBe("stale");
+  });
+
+  it("is real-time only while NSE is open and the real-time-source quote is minutes old", () => {
+    const now = ist("2026-12-23T11:00:00");
+    expect(recencyAt(ist("2026-12-23T10:58:00"), false, now)).toBe("real-time");
+    expect(recencyAt(ist("2026-12-23T10:50:00"), false, now)).toBe("delayed");
+    expect(recencyAt(ist("2026-12-23T10:30:00"), false, now)).toBe("stale");
+    // Yesterday's close is stale once today's session trades.
+    expect(recencyAt(ist("2026-12-22T15:29:00"), false, now)).toBe("stale");
+    // A delayed source is never real-time.
+    expect(recencyAt(ist("2026-12-23T10:59:30"), true, now)).toBe("delayed");
+  });
+
+  it("calls the latest session's closing quote the last close until the next open", () => {
+    const close = ist("2026-12-22T15:29:00");
+    expect(recencyAt(close, false, ist("2026-12-22T18:00:00"))).toBe("last-close");
+    expect(recencyAt(close, false, ist("2026-12-23T09:00:00"))).toBe("last-close");
+    // An intraday quote is not the session's close.
+    expect(recencyAt(ist("2026-12-22T12:00:00"), false, ist("2026-12-22T18:00:00"))).toBe("stale");
+  });
+
+  it("keeps the last close through weekends and holidays", () => {
+    // Friday close viewed on Saturday.
+    expect(recencyAt(ist("2026-11-06T15:29:00"), true, ist("2026-11-07T12:00:00"))).toBe("last-close");
+    // 2026-11-10 is an NSE holiday: Monday's close is still the last one at Tuesday 11:00.
+    expect(recencyAt(ist("2026-11-09T15:29:00"), false, ist("2026-11-10T11:00:00"))).toBe("last-close");
+  });
 });
 
 function row(overrides: Partial<SymbolQualityRow>): SymbolQualityRow {
@@ -178,6 +214,7 @@ function row(overrides: Partial<SymbolQualityRow>): SymbolQualityRow {
     lastQuoteAt: null,
     quoteSource: null,
     quoteDelayed: null,
+    quoteRecency: null,
     fundamentals: { latestPeriod: null, latestPeriodType: null, financialRows: 0, rowsMissingAvailability: 0 },
     corporateActions: { count: 0, latestExDate: null },
     ...overrides,
@@ -187,8 +224,8 @@ function row(overrides: Partial<SymbolQualityRow>): SymbolQualityRow {
 describe("summary", () => {
   it("aggregates freshness, bars, quotes and coverage", () => {
     const summary = summarize([
-      row({ symbol: "A", invalidBars: 2, zeroVolumeBars: 1, missingSessions: 3, lastQuoteAt: "2026-11-09T09:00:00.000Z", quoteSource: "yahoo", quoteDelayed: true }),
-      row({ symbol: "B", freshness: "stale", sessionsBehind: 4, lastQuoteAt: "2026-11-09T10:00:00.000Z", quoteSource: "angelone", quoteDelayed: false, fundamentals: { latestPeriod: "2026-09-30", latestPeriodType: "quarterly", financialRows: 4, rowsMissingAvailability: 4 } }),
+      row({ symbol: "A", invalidBars: 2, zeroVolumeBars: 1, missingSessions: 3, lastQuoteAt: "2026-11-09T09:00:00.000Z", quoteSource: "yahoo", quoteDelayed: true, quoteRecency: "last-close" }),
+      row({ symbol: "B", freshness: "stale", sessionsBehind: 4, lastQuoteAt: "2026-11-09T10:00:00.000Z", quoteSource: "angelone", quoteDelayed: false, quoteRecency: "stale", fundamentals: { latestPeriod: "2026-09-30", latestPeriodType: "quarterly", financialRows: 4, rowsMissingAvailability: 4 } }),
       row({ symbol: "C", freshness: "missing", latestCandleDate: null, sessionsBehind: null, missingSessions: 60, corporateActions: { count: 2, latestExDate: "2026-08-01" } }),
     ]);
     expect(summary).toMatchObject({
@@ -196,7 +233,7 @@ describe("summary", () => {
       invalidBars: 2, symbolsWithInvalidBars: 1, zeroVolumeBars: 1, missingSessions: 63, expectedSessions: 180,
       quotesCovered: 2, fundamentalsCovered: 1, fundamentalsMissingAvailability: 4, corporateActionsCovered: 1,
     });
-    expect(summary.lastQuote).toEqual({ at: "2026-11-09T10:00:00.000Z", source: "angelone", delayed: false });
+    expect(summary.lastQuote).toEqual({ at: "2026-11-09T10:00:00.000Z", source: "angelone", delayed: false, recency: "stale" });
   });
 
   it("handles an empty universe", () => {

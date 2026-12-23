@@ -134,20 +134,21 @@ describe("data-quality report over seeded candles", () => {
   it("attributes the newest quote, fundamentals period and corporate actions", async () => {
     const result = await report();
     const fresh = result.symbols.find((row) => row.symbol === SYMBOLS.fresh)!;
-    expect(fresh).toMatchObject({ lastQuoteAt: "2026-11-06T09:59:00.000Z", quoteSource: "angelone", quoteDelayed: false });
+    // 15:29 IST quote, report at 18:00 IST the same day.
+    expect(fresh).toMatchObject({ lastQuoteAt: "2026-11-06T09:59:00.000Z", quoteSource: "angelone", quoteDelayed: false, quoteRecency: "last-close" });
     expect(fresh.fundamentals).toEqual({ latestPeriod: "2026-09-30", latestPeriodType: "quarterly", financialRows: 2, rowsMissingAvailability: 1 });
     expect(fresh.corporateActions).toEqual({ count: 1, latestExDate: "2026-08-14" });
     const stale = result.symbols.find((row) => row.symbol === SYMBOLS.stale)!;
     expect(stale).toMatchObject({ quoteSource: "yahoo", quoteDelayed: true });
     const empty = result.symbols.find((row) => row.symbol === SYMBOLS.empty)!;
-    expect(empty).toMatchObject({ lastQuoteAt: null, quoteSource: null, quoteDelayed: null });
+    expect(empty).toMatchObject({ lastQuoteAt: null, quoteSource: null, quoteDelayed: null, quoteRecency: null });
 
     expect(result.summary).toMatchObject({
       symbols: 5, withDailyCandles: 4, coveragePct: 80, fresh: 3, stale: 1, missing: 1,
       invalidBars: 3, symbolsWithInvalidBars: 1, zeroVolumeBars: 1, quotesCovered: 2,
       fundamentalsCovered: 1, fundamentalsMissingAvailability: 1, corporateActionsCovered: 1,
     });
-    expect(result.summary.lastQuote).toEqual({ at: "2026-11-06T09:59:00.000Z", source: "angelone", delayed: false });
+    expect(result.summary.lastQuote).toEqual({ at: "2026-11-06T09:59:00.000Z", source: "angelone", delayed: false, recency: "last-close" });
   });
 
   it("derives pipeline gaps from the tables instead of hardcoding them", async () => {
