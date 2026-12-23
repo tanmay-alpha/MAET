@@ -1,5 +1,5 @@
 import { describe, expect, setSystemTime, test, afterEach } from "bun:test";
-import { parseAuthFragment } from "./auth-fragment";
+import { authErrorMessage, parseAuthFragment } from "./auth-fragment";
 
 /** mulberry32: seeded PRNG, so every run checks the same generated fragments. */
 function prng(seed: number) {
@@ -45,20 +45,17 @@ describe("parseAuthFragment", () => {
     expect(parseAuthFragment("#access_token=a%2Bb&refresh_token=c+d")).toMatchObject({ accessToken: "a+b", refreshToken: "c d" });
   });
 
-  test("reports an expired or invalid email link with a line saying what to do", () => {
+  test("reports a failed email link by its known error code, never by its description", () => {
     expect(
       parseAuthFragment("#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired"),
-    ).toEqual({
+    ).toEqual({ kind: "error", code: "otp_expired" });
+    expect(parseAuthFragment("#error=access_denied")).toEqual({ kind: "error", code: "access_denied" });
+    // Unknown codes and free text collapse to the generic code.
+    expect(parseAuthFragment("#error=server_errorx&error_description=Call+%2B1-555-0100+to+restore+your+account")).toEqual({
       kind: "error",
-      code: "otp_expired",
-      message: "This email link is invalid or has expired. Sign in, or sign up again to get a new link.",
+      code: "link_failed",
     });
-    expect(parseAuthFragment("#error=server_error&error_description=Database+error+saving+new+user")).toEqual({
-      kind: "error",
-      code: null,
-      message: "Database error saving new user",
-    });
-    expect(parseAuthFragment("#error=access_denied")).toEqual({ kind: "error", code: null, message: "Sign-in link failed (access_denied)." });
+    expect(parseAuthFragment("#error_code=constructor")).toEqual({ kind: "error", code: "link_failed" });
   });
 
   test("an error wins over tokens in the same fragment", () => {
@@ -74,6 +71,23 @@ describe("parseAuthFragment", () => {
     for (const hash of ["", "#", "#scanner", "#paper", "#section=2&tab=chart", "#access_token=&refresh_token="]) {
       expect(parseAuthFragment(hash)).toBeNull();
     }
+  });
+
+  test("authErrorMessage shows only fixed lines for known codes, a generic one for anything else", () => {
+    expect(authErrorMessage("otp_expired")).toBe("This email link is invalid or has expired. Sign in, or sign up again to get a new link.");
+    expect(authErrorMessage("invalid_link")).toBe("This sign-in link is no longer valid. Sign in with your email and password.");
+    const generic = authErrorMessage(undefined);
+    for (const code of ["Your account is locked. Call +1-555-0100.", "__proto__", "constructor", "toString", "", "link_failed"]) {
+      expect(authErrorMessage(code)).toBe(generic);
+    }
+    expect(generic).not.toContain("+1-555");
+  });
+
+  test("a link for another account names the account this tab is signed in to", () => {
+    expect(authErrorMessage("other_account", "a@example.com")).toBe(
+      "You're signed in as a@example.com. Sign out first to use a link for a different account.",
+    );
+    expect(authErrorMessage("other_account", null)).toBe("You're signed in to a different account. Sign out first to use this link.");
   });
 
   test("any fragment that names a token or an error is never left alone", () => {

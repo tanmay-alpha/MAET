@@ -76,20 +76,20 @@
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "use-sync-external-store": "^1.6.0",
-    "ws": "^8"
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@eslint/js": "^9.32.0",
     "@playwright/test": "^1.62.1",
     "@types/bun": "latest",
     "@types/ws": "^8.5.13",
-    "eslint": "^9.32.0",
+    "eslint": "^9.39.5",
     "eslint-config-prettier": "^10.1.1",
     "eslint-plugin-react-hooks": "^5.2.0",
     "eslint-plugin-react-refresh": "^0.4.20",
     "globals": "^15.15.0",
     "playwright": "^1.62.0",
     "typescript": "^5.8.3",
-    "typescript-eslint": "^8.56.1"
+    "typescript-eslint": "^8.77.0"
   }
 }

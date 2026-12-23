@@ -17,11 +17,53 @@ export type AuthFragment =
       /** What the link was for (signup, magiclink, recovery, invite, email_change, …). */
       type: string | null;
     }
-  | { kind: "error"; code: string | null; message: string };
+  | { kind: "error"; code: AuthErrorCode };
 
-const LINK_ERROR_MESSAGES: Record<string, string> = {
+const GENERIC_LINK_ERROR = "This sign-in link could not be used. Sign in with your email and password, or request a new link.";
+
+/**
+ * The only lines /login shows for a failed email link, by code: the `error_code` / `error`
+ * values Supabase redirects back with, and the app's own codes. Anything in the URL is
+ * attacker-controllable, so free text from it (`error_description`, an unknown code) is never
+ * shown; unknown codes get the generic line.
+ */
+const AUTH_ERROR_MESSAGES = {
+  // Supabase Auth (GoTrue) redirect errors.
   otp_expired: "This email link is invalid or has expired. Sign in, or sign up again to get a new link.",
-};
+  access_denied: "This email link was refused. Sign in with your email and password, or request a new link.",
+  flow_state_expired: "This email link has expired. Sign in, or request a new link.",
+  flow_state_not_found: "This email link has expired. Sign in, or request a new link.",
+  user_banned: "This account is suspended.",
+  email_address_not_authorized: "This email address cannot sign in on this deployment.",
+  signup_disabled: "New accounts cannot be created on this deployment.",
+  server_error: "The sign-in service could not complete this link. Try again later.",
+  unexpected_failure: "The sign-in service could not complete this link. Try again later.",
+  // Set by the app itself (consumeAuthRedirect).
+  link_failed: GENERIC_LINK_ERROR,
+  incomplete_link: "The sign-in link was incomplete. Sign in with your email and password.",
+  invalid_link: "This sign-in link is no longer valid. Sign in with your email and password.",
+  unreachable: "Could not reach the sign-in service. Check your connection and try again.",
+  not_configured: "Sign-in is not configured on this deployment.",
+  other_account: "You're signed in to a different account. Sign out first to use this link.",
+} as const;
+
+export type AuthErrorCode = keyof typeof AUTH_ERROR_MESSAGES;
+
+function isAuthErrorCode(value: unknown): value is AuthErrorCode {
+  return typeof value === "string" && Object.hasOwn(AUTH_ERROR_MESSAGES, value);
+}
+
+/**
+ * The line for `/login?authError=<code>`. `signedInEmail` (from this browser's stored session,
+ * never the URL) names the account a link for someone else was refused for.
+ */
+export function authErrorMessage(code: unknown, signedInEmail?: string | null): string {
+  if (!isAuthErrorCode(code)) return GENERIC_LINK_ERROR;
+  if (code === "other_account" && signedInEmail) {
+    return `You're signed in as ${signedInEmail}. Sign out first to use a link for a different account.`;
+  }
+  return AUTH_ERROR_MESSAGES[code];
+}
 
 function positiveNumber(value: string | null): number | undefined {
   if (value === null || value.trim() === "") return undefined;
@@ -39,22 +81,18 @@ export function parseAuthFragment(hash: string): AuthFragment | null {
   if (!raw) return null;
   const params = new URLSearchParams(raw);
 
-  const error = params.get("error") || params.get("error_code");
-  if (error) {
-    const code = params.get("error_code");
-    const description = params.get("error_description")?.trim();
-    return {
-      kind: "error",
-      code,
-      message: (code && LINK_ERROR_MESSAGES[code]) || description || `Sign-in link failed (${error}).`,
-    };
+  const errorCode = params.get("error_code");
+  const error = params.get("error");
+  if (error || errorCode) {
+    const code = [errorCode, error].find(isAuthErrorCode) ?? "link_failed";
+    return { kind: "error", code };
   }
 
   const accessToken = params.get("access_token");
   const refreshToken = params.get("refresh_token");
   if (!accessToken && !refreshToken) return null;
   if (!accessToken || !refreshToken) {
-    return { kind: "error", code: null, message: "The sign-in link was incomplete. Sign in with your email and password." };
+    return { kind: "error", code: "incomplete_link" };
   }
   const expiresIn = positiveNumber(params.get("expires_in"));
   const expiresAt =
