@@ -250,7 +250,7 @@ jobs:
       # production Node lacks (Promise.withResolvers on Node 20) pass every Bun
       # test. Boot the built server on the Render runtime and probe liveness.
       - name: Set Up Render Node Runtime
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
 
