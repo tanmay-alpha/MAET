@@ -24,11 +24,16 @@ const configuredOrigins = process.env.FRONTEND_ORIGIN?.split(",")
 
 const allowedOrigins = new Set(configuredOrigins?.length ? configuredOrigins : DEFAULT_ORIGINS);
 
+/** Whether the frontend at `origin` may call this API from the browser (FRONTEND_ORIGIN, or the defaults). */
+export function isAllowedOrigin(origin: string): boolean {
+  return allowedOrigins.has(origin);
+}
+
 export const corsMiddleware = defineEventHandler((event) => {
   const origin = getRequestHeader(event, "origin");
   // FIX 8: Always set Vary: Origin to prevent CDN cache poisoning
   setResponseHeader(event, "vary", "Origin");
-  if (origin && allowedOrigins.has(origin)) {
+  if (origin && isAllowedOrigin(origin)) {
     setResponseHeader(event, "access-control-allow-origin", origin);
     // Lets the browser client read the rate limiter's backoff hint on 429s.
     setResponseHeader(event, "access-control-expose-headers", "Retry-After");

@@ -110,10 +110,10 @@ function RootComponent() {
   useEffect(() => clearQueriesOnSessionChange(queryClient), [queryClient]);
   // An email link (sign-up confirmation, magic link, password reset) lands with the session,
   // or an error, in the URL fragment: store it, strip it, send failures to /login with the
-  // reason and reset links to /login to choose a new password.
+  // reason's code and reset links to /login to choose a new password.
   useEffect(() => {
     void consumeAuthRedirect((pathAndSearch) => router.history.replace(pathAndSearch)).then((outcome) => {
-      if (outcome.kind === "error") void router.navigate({ to: "/login", search: { authError: outcome.message } });
+      if (outcome.kind === "error") void router.navigate({ to: "/login", search: { authError: outcome.code } });
       if (outcome.kind === "password-recovery") void router.navigate({ to: "/login", search: { setPassword: "1" } });
     });
   }, [router]);
