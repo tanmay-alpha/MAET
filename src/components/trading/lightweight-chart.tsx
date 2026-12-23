@@ -26,6 +26,7 @@ import { computeSMA, computeEMA, computeRSI, computeMACD } from "@shared/indicat
 import { corporateActionTooltip, type PlacedCorporateActions } from "./chart-corporate-actions";
 import { mainPaneHeight, RSI_PANE_HEIGHT } from "./chart-dimensions";
 import { formatIstCrosshairTime, formatIstTickMark, hasIntradayBars } from "./chart-time";
+import { formatInr, paperEntryLabel } from "./chart-paper-overlay";
 import { snapTradeMarkersToBars } from "./chart-trade-markers";
 
 export interface ChartCandle {
@@ -103,11 +104,6 @@ const NO_CORPORATE_ACTIONS: PlacedCorporateActions[] = [];
 // UTC; the axis and crosshair print them in IST (see chart-time).
 function toSeconds(ts: number): number {
   return ts > 1e11 ? Math.floor(ts / 1000) : ts;
-}
-
-// Format currency for price scales
-function formatInr(price: number): string {
-  return `₹${price.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 export function LightweightChart({
@@ -640,9 +636,7 @@ export function LightweightChart({
         lineWidth: 2,
         lineStyle: LineStyle.Solid,
         axisLabelVisible: true,
-        title: paperOverlay.pending
-          ? `PENDING ${paperOverlay.side === "SHORT" ? "SELL" : "BUY"} @ ${formatInr(paperOverlay.averageEntryPrice)}`
-          : `POS ${paperOverlay.side || ""} @ ${formatInr(paperOverlay.averageEntryPrice)}`,
+        title: paperEntryLabel(paperOverlay, paperOverlay.averageEntryPrice),
       });
       newLines.push(entryLine);
     }
@@ -803,10 +797,8 @@ export function LightweightChart({
         )}
         {paperOverlay?.averageEntryPrice && (
           <div className="flex items-center gap-1.5 bg-blue-500/10 border border-blue-500/30 text-blue-400 px-2 py-0.5 rounded text-[10px] font-semibold">
-            <span>
-              POS: {paperOverlay.side} @ {formatInr(paperOverlay.averageEntryPrice)}
-            </span>
-            {paperOverlay.unrealizedPnL !== undefined && (
+            <span>{paperEntryLabel(paperOverlay, paperOverlay.averageEntryPrice)}</span>
+            {!paperOverlay.pending && paperOverlay.unrealizedPnL !== undefined && (
               <span className={paperOverlay.unrealizedPnL >= 0 ? "text-bull" : "text-bear"}>
                 ({paperOverlay.unrealizedPnL >= 0 ? "+" : ""}
                 {formatInr(paperOverlay.unrealizedPnL)})
