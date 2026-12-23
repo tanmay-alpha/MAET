@@ -1,0 +1,45 @@
+name: Production Monitor
+
+on:
+  schedule:
+    # UTC: weekdays 18:15–21:05 IST every 10 minutes. Start before the
+    # 18:30 ingestion window, tolerate cron delays, and cover the 2-hour retry.
+    # About 75 awake hours/month including Render's 15-minute idle tail,
+    # comfortably below the 750-hour free allowance (other traffic adds hours).
+    - cron: '45,55 12 * * 1-5'
+    - cron: '5,15,25,35,45,55 13-14 * * 1-5'
+    - cron: '5,15,25,35 15 * * 1-5'
+    # Every day at 21:00 IST, after the ingestion window.
+    - cron: '30 15 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-monitor-${{ github.event.schedule || 'manual' }}
+  cancel-in-progress: false
+
+jobs:
+  keep-awake:
+    if: github.event_name == 'schedule' && github.event.schedule != '30 15 * * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Keep Render awake for the in-process ingestion worker
+        run: curl --fail --silent --show-error --max-time 90 --retry 2 --retry-delay 10 --retry-all-errors https://maet.onrender.com/api/health
+
+  check:
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '30 15 * * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.4'
+      # These public GETs also read Postgres: daily activity mitigates Supabase
+      # Free pausing a project after roughly seven days of low activity.
+      # No credentials, ingestion triggers, or production mutations are used.
+      - name: Require readiness, at most one session of lag, and 90% fresh coverage
+        run: bun run scripts/production-monitor.ts

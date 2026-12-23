@@ -1,4 +1,5 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
+import { DailyProcessor } from "./daily-processor";
 import {
   DailyProcessorSchedule,
   isDailyProcessorWindow,
@@ -104,6 +105,43 @@ describe("DailyProcessorSchedule", () => {
     expect(await a.tick(THU_2050_IST)).toBe(true);
     expect(a.runs()).toBe(2);
     expect(await a.tick(THU_2300_IST)).toBe(false);
+  });
+
+  it("does not complete a fatal processor run and retries after the existing backoff", async () => {
+    const processor = new DailyProcessor({ dryRun: true });
+    const failure = spyOn(processor as unknown as {
+      syncCompanyMasterEntries: () => Promise<number>;
+    }, "syncCompanyMasterEntries").mockRejectedValue(new Error("company master unavailable"));
+    const store = sharedStore();
+    const schedule = instance(store, async () => { await processor.run(); });
+    try {
+      await expect(schedule.tick(THU_1847_IST)).rejects.toThrow("company master unavailable");
+      expect(await store.deps.isCompleted("2026-11-05")).toBe(false);
+      expect(await schedule.tick(THU_1848_IST)).toBe(false);
+      await expect(schedule.tick(THU_2050_IST)).rejects.toThrow("company master unavailable");
+      expect(schedule.runs()).toBe(2);
+    } finally {
+      failure.mockRestore();
+    }
+  });
+
+  it("does not complete a run when every symbol failed", async () => {
+    const processor = new DailyProcessor({
+      symbols: ["RELIANCE", "TCS"], dryRun: true,
+      syncCompanyMaster: false, syncFundamentals: false, syncCorporateActions: false,
+      refreshClassifications: false, cleanupStaleData: false,
+    });
+    const failure = spyOn(processor as unknown as {
+      processSymbol: () => Promise<never>;
+    }, "processSymbol").mockRejectedValue(new Error("Yahoo unavailable"));
+    const store = sharedStore();
+    const schedule = instance(store, async () => { await processor.run(); });
+    try {
+      await expect(schedule.tick(THU_1847_IST)).rejects.toThrow("Every symbol failed");
+      expect(await store.deps.isCompleted("2026-11-05")).toBe(false);
+    } finally {
+      failure.mockRestore();
+    }
   });
 
   it("does not start a second run while one is in progress", async () => {

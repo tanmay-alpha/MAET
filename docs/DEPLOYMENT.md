@@ -26,6 +26,18 @@ How MAET runs in production, how a release is proven live, and how to rebuild th
 
 Database connectivity failures surface from tRPC as `SERVICE_UNAVAILABLE` (503), not as 500.
 
+## Production ingestion monitor
+
+`.github/workflows/production-monitor.yml` runs from the default branch. On weekdays it requests the backend's `/api/health` every 10 minutes from **18:15–21:05 IST** (12:45–15:35 UTC), covering the 18:30 daily ingestion window, scheduling delays, and the existing two-hour retry backoff. Render Free sleeps after 15 minutes without inbound traffic; an in-process timer cannot wake it. This adds roughly 75 awake hours per month including the idle tail, below the 750-hour allowance before other traffic.
+
+Every day at **21:00 IST** (15:30 UTC), the monitor reads `/api/ready` and `dataQuality.getPublicReport` for `nifty50`. It fails unless readiness is HTTP 200, the newest stored daily candle is at most one exchange session behind `latestCompletedSession`, and **at least 90% of the universe is fresh** according to the report's per-symbol classification. It logs stale/missing symbols and their newest dates: a few charts refreshed on demand must not hide a stalled daily job. Session lag comes from the report's NSE calendar, not calendar-day subtraction. These database-backed requests also mitigate Supabase Free pausing projects after roughly seven days of low activity. Liveness/readiness test dependencies, not candle freshness; a green health response alone is not an ingestion guarantee.
+
+See **GitHub → Actions → Production Monitor** for failures and logs; enable GitHub Actions failure email notifications under your account's notification settings. **Run workflow** manually checks readiness/freshness without triggering ingestion. Locally, the same read-only check is `bun run scripts/production-monitor.ts` (exit 1 on failure). Scheduled workflows activate only after the workflow reaches the default branch.
+
+The daily processor already upserts a bounded rolling **365 calendar days** of daily and weekly history per symbol, including missed sessions; it does not fetch only today. Yahoo daily bars keep the provider's session-open timestamp (09:15 IST / 03:45 UTC). A fatal failure or failure of every market-data symbol now rejects the run, leaves the completion marker unset, and retries after the existing two-hour lock/backoff. Non-dry runs record their running and terminal outcome in `ingestion_runs` under source `daily-processor`; partial symbol failures remain visible as `partial`.
+
+**This is a mitigation, not durable scheduling.** GitHub cron can be delayed or missed, and sleeping/restarted Render processes lose timers. Paid always-on compute plus an external durable scheduler/worker is the real fix.
+
 ## Release gates (every push to `main`)
 
 ```mermaid
