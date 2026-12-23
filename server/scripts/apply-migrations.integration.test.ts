@@ -119,6 +119,29 @@ describe("applyMigrations transactions", () => {
     expect(await relationExists("unrecorded_table")).toBe(false);
   });
 
+  it("keeps the tracking table out of reach of the anon and authenticated roles", async () => {
+    if (!hasDatabase) return;
+    const sql = getSqlClient();
+    const dir = migrationDir({ "0001_ok.sql": `CREATE TABLE ${schema}.ok_table (id int);` });
+    await applyMigrations({ migrationsDir: dir, trackingTable });
+
+    // Simulate a table created before this protection existed, with Supabase's
+    // default grants; the next run must lock it down even with nothing pending.
+    await sql.unsafe(`ALTER TABLE ${trackingTable} DISABLE ROW LEVEL SECURITY`);
+    await sql.unsafe(`GRANT ALL ON ${trackingTable} TO anon, authenticated`);
+    await applyMigrations({ migrationsDir: dir, trackingTable });
+
+    const [row] = await sql<{ rls: boolean; anon: boolean; authenticated: boolean }[]>`
+      SELECT c.relrowsecurity AS rls,
+        has_table_privilege('anon', c.oid, 'SELECT') OR has_table_privilege('anon', c.oid, 'INSERT')
+          OR has_table_privilege('anon', c.oid, 'UPDATE') OR has_table_privilege('anon', c.oid, 'DELETE') AS anon,
+        has_table_privilege('authenticated', c.oid, 'SELECT') OR has_table_privilege('authenticated', c.oid, 'INSERT')
+          OR has_table_privilege('authenticated', c.oid, 'UPDATE') OR has_table_privilege('authenticated', c.oid, 'DELETE') AS authenticated
+      FROM pg_class c WHERE c.oid = ${trackingTable}::regclass`;
+    expect(row).toEqual({ rls: true, anon: false, authenticated: false });
+    expect(await trackedNames()).toEqual(["0001_ok.sql"]);
+  });
+
   it("refuses to start when a pending migration cannot run in a transaction", async () => {
     if (!hasDatabase) return;
     const dir = migrationDir({

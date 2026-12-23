@@ -6,6 +6,8 @@ import {
   TrpcRequestError,
   REQUEST_FAILED_MESSAGE,
   SERVICE_UNAVAILABLE_MESSAGE,
+  PAYLOAD_TOO_LARGE_MESSAGE,
+  rateLimitedMessage,
   UNSUPPORTED_REQUEST_MESSAGE,
 } from "./trpc";
 
@@ -96,6 +98,37 @@ describe("Authenticated tRPC Client", () => {
 
     respond(400, "Quantity must be a positive whole number", "BAD_REQUEST");
     expect((await failure()).message).toBe("Quantity must be a positive whole number");
+  });
+
+  test("explains middleware rate-limit and body-size rejections that carry no tRPC code", async () => {
+    window.localStorage.removeItem("supabase.auth.token");
+    // h3 error envelopes, as the rate-limit and body-limit middleware send them before tRPC runs.
+    const h3Error = (status: number, statusMessage: string, headers: Record<string, string> = {}) => {
+      globalThis.fetch = mock(async () =>
+        new Response(JSON.stringify({ statusCode: status, statusMessage, message: statusMessage }), { status, headers }),
+      ) as unknown as typeof fetch;
+    };
+    const failure = () => trpc.paperTrading.getState.query().then(() => { throw new Error("expected a failure"); }, (err: unknown) => err as TrpcRequestError);
+
+    h3Error(429, "Too Many Requests", { "retry-after": "7" });
+    let err = await failure();
+    expect(err.message).toBe("Too many requests. Wait 7 seconds and try again.");
+    expect(err.httpStatus).toBe(429);
+
+    // Cross-origin responses hide Retry-After unless it is exposed; the message must still say what to do.
+    h3Error(429, "Too Many Requests");
+    expect((await failure()).message).toBe(rateLimitedMessage(undefined));
+
+    h3Error(413, "Payload Too Large");
+    err = await failure();
+    expect(err.message).toBe(PAYLOAD_TOO_LARGE_MESSAGE);
+    expect(err.message).not.toBe(REQUEST_FAILED_MESSAGE);
+
+    // A procedure's own TOO_MANY_REQUESTS message still wins over the generic wording.
+    globalThis.fetch = mock(async () =>
+      new Response(JSON.stringify({ error: { message: "You can run 5 backtests per hour", data: { code: "TOO_MANY_REQUESTS" } } }), { status: 429 }),
+    ) as unknown as typeof fetch;
+    expect((await failure()).message).toBe("You can run 5 backtests per hour");
   });
 
   test("queries are not retried after the server rejects the session", () => {
