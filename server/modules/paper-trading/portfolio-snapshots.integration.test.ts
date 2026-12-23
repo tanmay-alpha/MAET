@@ -322,6 +322,9 @@ describe("Paper portfolio snapshots", () => {
     expect(await getDb().select().from(paperAccounts).where(eq(paperAccounts.userId, userId))).toHaveLength(0);
   });
 
+  // runEndOfDay snapshots every open account in the database, not only the two seeded here, so its
+  // duration grows with whatever other suites left in a shared test database (1.7 s empty, ~3 s
+  // after test:integration's ~55 accounts). Bun's 5 s default then flakes under load.
   it("the end-of-day run snapshots each open account once and yields to a concurrent run", async () => {
     const a = await seedTradedAccount();
     const b = await seedTradedAccount();
@@ -353,5 +356,5 @@ describe("Paper portfolio snapshots", () => {
       holder.release();
     }
     expect(await snapshotsOf(a.userId)).toHaveLength(1);
-  });
+  }, 30_000);
 });
