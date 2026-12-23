@@ -74,23 +74,23 @@
     "test:db-backup": "bun test scripts/db-backup.test.ts"
   },
   "dependencies": {
-    "maplibre-gl": "^6.16.0",
-    "react": "^19.2.0",
-    "react-dom": "^19.2.0",
-    "use-sync-external-store": "^1.6.0",
+    "maplibre-gl": "^6.23.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "use-sync-external-store": "^1.7.0",
     "ws": "^8.23.4"
   },
   "devDependencies": {
     "@eslint/js": "^9.32.0",
-    "@playwright/test": "^1.62.1",
+    "@playwright/test": "^1.66.1",
     "@types/bun": "latest",
-    "@types/ws": "^8.5.13",
+    "@types/ws": "^8.18.2",
     "eslint": "^9.39.5",
-    "eslint-config-prettier": "^10.1.1",
+    "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-react-hooks": "^5.2.0",
-    "eslint-plugin-react-refresh": "^0.4.20",
+    "eslint-plugin-react-refresh": "^0.5.8",
     "globals": "^15.15.0",
-    "playwright": "^1.62.0",
+    "playwright": "^1.66.1",
     "typescript": "^5.8.3",
     "typescript-eslint": "^8.77.0"
   }
