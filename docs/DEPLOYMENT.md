@@ -26,6 +26,14 @@ How MAET runs in production, how a release is proven live, and how to rebuild th
 
 Database connectivity failures surface from tRPC as `SERVICE_UNAVAILABLE` (503), not as 500.
 
+## Dependency maintenance
+
+Dependabot checks the Bun workspace packages (`/`, `/src`, `/server`, `/shared`) and GitHub Actions weekly. Minor and patch updates are grouped; major upgrades remain separate. Review and merge these PRs through the release gates below.
+
+Repository administrators must enable Dependabot alerts and security updates in GitHub's code security settings separately; committing `.github/dependabot.yml` does not enable those settings. The Bun updater currently supports version updates, not automatic security updates, so also run `bun audit` when reviewing dependency changes.
+
+Zod 3 remains in use pending a validation-contract migration. [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5) has no patched 3.x release; the collection-bound fix is in the v4 implementation, not its `zod/v3` compatibility export. Network-facing tRPC collection schemas are affected. The existing `/api/` middleware rejects declared bodies over 256 KiB with 413 and chunked bodies without a declared length with 411. This limits ordinary JSON request bodies but does not cap query-string input or enforce streamed byte counts, and is not a complete substitute for upgrading validation.
+
 ## Release gates (every push to `main`)
 
 ```mermaid
