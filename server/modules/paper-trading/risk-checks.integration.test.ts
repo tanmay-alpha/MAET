@@ -25,13 +25,20 @@ async function createTestUser(): Promise<string> {
   return userId;
 }
 
-/** Service quoting from a mutable price table; `now` strictly increases so ledger rows have a total order. */
+/**
+ * Service quoting from a mutable price table; `now` strictly increases so ledger rows have a total
+ * order, and quotes carry that same clock because the service judges their age by it.
+ */
 function makeService(prices: Map<string, number>, markFor: MarkPriceSource = () => undefined) {
   let clock = Date.now();
   return createPaperTradingService({
     database: getDb(),
     marketPhase: () => "OPEN",
-    quoteLoader: async (exchange, symbol) => ({ ...tick(symbol, prices.get(symbol) ?? 1000, 100), exchange }),
+    quoteLoader: async (exchange, symbol) => ({
+      ...tick(symbol, prices.get(symbol) ?? 1000, 100),
+      exchange,
+      ts: new Date(clock).toISOString(),
+    }),
     markFor,
     now: () => new Date((clock += 1_000)),
     // Synthetic test symbols are not in the symbol master.

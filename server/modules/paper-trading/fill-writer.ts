@@ -186,6 +186,7 @@ export async function applyFill(input: ApplyFillInput): Promise<AppliedFill> {
     reason: input.reason,
     exchange,
     marks: currentMarks(input.positions, order, input.markFor),
+    now,
     policy: input.policy ?? paperExecutionPolicy(),
   });
   const { fill: fillPlan, charges } = execution;

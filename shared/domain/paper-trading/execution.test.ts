@@ -135,6 +135,16 @@ function seededRandom(seed: number): () => number {
 }
 
 describe("authoritative paper execution boundary", () => {
+  it("judges quote age at, and stamps the fill with, the given execution instant", () => {
+    const paperOrder = order();
+    const executedAt = "2026-12-31T04:30:00.000Z";
+    const at = (quoteTs: string) =>
+      executePaperFill({ ...request(paperOrder, liveQuote(1000, { ts: quoteTs })), now: new Date(executedAt) });
+    expect(at("2026-12-31T04:29:58.000Z").fill.executedAt).toBe(executedAt);
+    expectExecutionError(() => at("2026-12-31T04:29:00.000Z"), "NON_EXECUTABLE_QUOTE");
+    expectExecutionError(() => at("2026-12-31T04:31:00.000Z"), "NON_EXECUTABLE_QUOTE");
+  });
+
   it("rejects synthetic quotes on a direct call", () => {
     const paperOrder = order();
     expectExecutionError(

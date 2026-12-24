@@ -57,6 +57,8 @@ export type PaperExecutionRequest = {
    * position without a mark counts its last known loss but none of its gain.
    */
   marks?: ReadonlyMap<string, number>;
+  /** Execution instant: the quote's age is judged at it and the fill is stamped with it (default: the wall clock). */
+  now?: Date;
   policy?: {
     allowDelayed?: boolean;
     maxAgeMs?: number;
@@ -446,9 +448,11 @@ export function executePaperFill(
   }
 
   const quote = parsed.quote;
+  const now = request.now ?? new Date();
   const policy = evaluateExecutionQuote(
     quote,
     request.order.symbol,
+    now.getTime(),
     request.policy
   );
   if (!policy.executable) {
@@ -485,7 +489,7 @@ export function executePaperFill(
     fillQuantity: plan.fillQuantity,
     fillPrice: plan.fillPrice,
   });
-  const fillTime = new Date().toISOString();
+  const fillTime = now.toISOString();
   const projectedPositions = projectPositionsAfterFill({
     positions: request.account.positions,
     existingPosition,
