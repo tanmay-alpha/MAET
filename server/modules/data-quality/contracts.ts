@@ -103,6 +103,8 @@ export interface DataQualityReport {
     windowStart: string | null;
     windowSessions: number;
     holidaysConfigured: number;
+    /** IST years the report spans without a complete NSE holiday list: their unlisted holidays count as sessions. */
+    uncoveredHolidayYears: number[];
   };
   summary: DataQualitySummary;
   symbols: SymbolQualityRow[];

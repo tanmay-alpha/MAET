@@ -697,7 +697,7 @@ Vite reads `.env` from the repository root (`src/vite.config.ts` sets `root: "..
 | Variable | Default | Description |
 |---|---|---|
 | `ALERT_WEBHOOK_URL` | unset | Webhook for alert routing |
-| `NSE_HOLIDAYS_JSON` | unset | JSON array of extra ISO dates merged with the bundled NSE holiday calendar |
+| `NSE_HOLIDAYS_JSON` | unset | JSON array of one-off closures (`YYYY-MM-DD`) added to the bundled NSE calendar, which holds the complete 2026 and 2027 lists. Malformed or repeated dates are rejected. An override never makes a year count as covered |
 | `BIGQUERY_PROJECT`, `BIGQUERY_DATASET`, `GOOGLE_APPLICATION_CREDENTIALS` | unset | Optional BigQuery sink of the ingestion engine; when unset, warehouse writes fail and are logged and Postgres is unaffected |
 | `PAPER_EXECUTION_MAX_QUOTE_AGE_MS` | `15000` | Oldest quote a paper fill may use |
 | `PAPER_EXECUTION_ALLOW_DELAYED` | `false` | Allow paper fills against delayed (Yahoo) quotes |

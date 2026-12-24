@@ -88,6 +88,13 @@ function DataQualityPage() {
               <span className="font-mono text-foreground">{data.calendar.latestCompletedSession}</span> (IST) · gaps checked over the last{" "}
               {data.calendar.windowSessions} sessions · as of {formatIst(data.asOf)}
             </p>
+            {/* A backend deployed before this field existed omits it. */}
+            {(data.calendar.uncoveredHolidayYears ?? []).length > 0 && (
+              <p role="status" data-testid="holiday-coverage" className="rounded-md border border-border bg-card p-3 text-xs text-amber-300/90">
+                NSE holiday calendar missing for {data.calendar.uncoveredHolidayYears.join(", ")}: every weekday without a listed closure is
+                counted as a trading day, so sessions, gaps and paper snapshot dates in that period may be wrong.
+              </p>
+            )}
             {data.symbols.length === 0 ? (
               <p role="status" className="rounded-md border border-border bg-card p-4 text-sm text-muted-foreground">
                 No symbols in this universe yet. The company master has not been loaded.

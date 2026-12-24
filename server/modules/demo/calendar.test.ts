@@ -5,7 +5,7 @@ import { generateDemoUniverse } from "./seed";
 import { DEMO_COMPANIES } from "./universe";
 
 const holidays = bundledNseHolidays();
-const holidayDates = new Set(bundled.map((holiday) => holiday.date));
+const holidayDates = new Set(bundled.flatMap((entry) => entry.holidays.map((holiday) => holiday.date)));
 const weekday = (isoDate: string) => new Date(`${isoDate}T00:00:00Z`).getUTCDay();
 
 describe("demo trading calendar", () => {

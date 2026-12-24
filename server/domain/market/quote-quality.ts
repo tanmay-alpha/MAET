@@ -1,12 +1,13 @@
 import type { MarketDataQuality, MarketPhase, MarketQuote, Tick } from "@shared/types";
-import { getConfig } from "../../config";
+import { getConfig, parseNseHolidays } from "../../config";
 import { computePhase, istDateKey } from "./clock";
 
+/** Configured closures; the bundled calendar alone when the environment is invalid, never an empty one. */
 export function configuredHolidays(): Date[] {
   try {
     return getConfig().nseHolidays;
   } catch {
-    return [];
+    return parseNseHolidays(undefined);
   }
 }
 

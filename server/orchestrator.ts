@@ -6,12 +6,12 @@ import { OrderMatcherWorker } from "./workers/order-matcher";
 import { DAILY_PROCESSOR_LOCK_TTL_MS, DailyProcessorSchedule } from "./workers/daily-processor-schedule";
 import { ReloginBackoff } from "./workers/relogin-backoff";
 import { quoteStore } from "./domain/market/quote-store";
-import { hasHolidaysForIstYear, nextIstTime } from "./domain/market/clock";
+import { nextIstTime, uncoveredIstYears } from "./domain/market/clock";
 import { configuredHolidays } from "./domain/market/quote-quality";
 import { keyExists, setnxWithTtl } from "./data/redis/client";
 import { RedisKeys } from "./data/redis/keys";
 import { login, onAngelOneSessionRejected, setAngelOneMarketSession } from "./data/sources/angelone/client";
-import { getConfig } from "./config";
+import { getConfig, NSE_HOLIDAY_YEARS } from "./config";
 import { lookupSymbol } from "./domain/market/symbol";
 import { bus } from "./infra/bus";
 import { updateHealthStatus } from "./infra/health";
@@ -106,6 +106,16 @@ export function activeAngelTokens(): string[] {
   return Array.from(tokens);
 }
 
+/** Checked at start and before every session, so a process running across New Year (IST) still reports it. */
+function warnIfHolidayYearMissing(now = new Date()): void {
+  const [year] = uncoveredIstYears(now, now, NSE_HOLIDAY_YEARS);
+  if (year === undefined) return;
+  log().warn(
+    { year, coveredYears: NSE_HOLIDAY_YEARS },
+    "no complete NSE holiday list for the current IST year: unlisted holidays are treated as trading days; add the year to shared/symbols/nse-holidays.json"
+  );
+}
+
 function scheduleAngelLogin(delayMs = 15_000): void {
   clearTimeout(angelRetryTimer);
   angelRetryTimer = setTimeout(() => {
@@ -120,6 +130,7 @@ function scheduleDailyAngelLogin(): void {
   angelDailyLoginTimer = setTimeout(() => {
     angelDailyLoginTimer = undefined;
     if (!started) return;
+    warnIfHolidayYearMissing();
     log().info("scheduled Angel One re-login before the session");
     void connectAngelOne();
     scheduleDailyAngelLogin();
@@ -241,9 +252,7 @@ export async function evaluateTickAlerts(
 export function startOrchestrator(): void {
   if (started) return;
   started = true;
-  if (!hasHolidaysForIstYear(configuredHolidays(), new Date())) {
-    log().warn("no NSE holidays configured for the current IST year; holidays will be treated as trading days");
-  }
+  warnIfHolidayYearMissing();
   quoteStore.start();
   candleWriter.start();
   marketClock.start();
