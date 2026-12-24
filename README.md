@@ -71,6 +71,8 @@
 
 ## 🧭 What MAET is
 
+> This repository is the Bun/TypeScript MAET. The older Python project, [MAET Terminal](https://github.com/tanmay-alpha/indian-algo-trading-platform) (FastAPI, SQLite), is a separate codebase; nothing here describes or depends on it.
+
 MAET puts the whole loop of discretionary and systematic equity research for the Indian market into one web terminal: find a stock, read its chart and corporate actions, write a rule-based strategy, backtest it with Indian statutory charges, check whether its best parameters are a fluke, and then practise trading it in a margin-accounted paper account that only fills against live prices.
 
 | | |
@@ -666,6 +668,32 @@ cd MAET
 bun install --frozen-lockfile
 ```
 
+### Shortest demo: quote → paper fill → closing equity curve
+
+Needs only Bun and Docker: no `.env`, broker, network data or Redis. Everything is simulated.
+
+```bash
+docker run -d --name maet-paper-demo -e POSTGRES_PASSWORD=postgres -p 127.0.0.1:5434:5432 postgres:16
+export TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5434/postgres   # PowerShell: $env:TEST_DATABASE_URL="..."
+bun run demo:paper   # if the connection is refused, Postgres is still starting: run it again
+docker rm -f maet-paper-demo
+```
+
+It creates its own database, applies the migrations, runs the real order service and snapshot scheduler at fixed IST times and drops the database again. The output ends with the same figures every time:
+
+```text
+Closing equity curve
+  2026-12-31  equity 1000383.12 = cash 999988.12 + unrealised 395.00  (final: true, stale: false)
+  2027-01-01  equity 1000233.12 = cash 999988.12 + unrealised 245.00  (final: true, stale: false)
+```
+
+| Step | Code |
+|---|---|
+| The scripted walk | `server/modules/demo/paper-session.ts` |
+| Session and quote gates, fill, ledger | `placeMarketOrder` in `server/modules/paper-trading/service.ts`, `applyFill` in `fill-writer.ts` |
+| IST calendar | `server/domain/market/clock.ts`, `shared/symbols/nse-holidays.json` |
+| Closing snapshot and its retries | `server/modules/paper-trading/portfolio-snapshots.ts`, `portfolio-snapshot-scheduler.ts` |
+
 ### 2. Configure the environment
 
 ```bash
@@ -697,7 +725,7 @@ Vite reads `.env` from the repository root (`src/vite.config.ts` sets `root: "..
 | Variable | Default | Description |
 |---|---|---|
 | `ALERT_WEBHOOK_URL` | unset | Webhook for alert routing |
-| `NSE_HOLIDAYS_JSON` | unset | JSON array of extra ISO dates merged with the bundled NSE holiday calendar |
+| `NSE_HOLIDAYS_JSON` | unset | JSON array of one-off closures (`YYYY-MM-DD`) added to the bundled NSE calendar, which holds the complete 2026 and 2027 lists. Malformed or repeated dates are rejected. An override never makes a year count as covered |
 | `BIGQUERY_PROJECT`, `BIGQUERY_DATASET`, `GOOGLE_APPLICATION_CREDENTIALS` | unset | Optional BigQuery sink of the ingestion engine; when unset, warehouse writes fail and are logged and Postgres is unaffected |
 | `PAPER_EXECUTION_MAX_QUOTE_AGE_MS` | `15000` | Oldest quote a paper fill may use |
 | `PAPER_EXECUTION_ALLOW_DELAYED` | `false` | Allow paper fills against delayed (Yahoo) quotes |
@@ -792,6 +820,7 @@ Run from the repository root.
 | `bun run check:bundle` | Fail if the landing route's initial JS grows > 10% over `scripts/bundle-budget.json` |
 | `bun run check:db` | Connectivity check using `.env` |
 | `bun run verify:db` | Read-only post-restore verifier (migrations, schema, row counts, paper invariants, RLS) |
+| `bun run demo:paper` | One paper fill carried to a closing equity curve, in a throwaway database |
 | `bun run seed:demo` | Seed the synthetic demo dataset |
 | `bun run seed:baselines` | Load `server/db/seeds/market_baseline_metrics.sql` |
 | `bun run enrich:nifty500` | Enrich NIFTY 500 company metadata |

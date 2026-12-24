@@ -79,6 +79,18 @@ test("data quality: an old real-time-source quote is labelled stale, not real-ti
   await expect(row(page, "TCS").getByTitle(/^Quote from 21 Dec, 16:08 IST/)).toBeVisible();
 });
 
+test("data quality: names the years without an NSE holiday calendar, and stays silent when covered", async ({ page }) => {
+  const mock = await mockDataQualityReport(page);
+  await page.goto("/data-quality");
+  await expect(page.getByTestId("report-meta")).toBeVisible();
+  await expect(page.getByTestId("holiday-coverage")).toHaveCount(0);
+
+  mock.report.calendar.uncoveredHolidayYears = [2028];
+  await page.getByRole("button", { name: "Refresh report" }).click();
+  await expect(page.getByTestId("holiday-coverage")).toContainText("NSE holiday calendar missing for 2028");
+  await expectNoPageOverflow(page);
+});
+
 test("data quality: sort and filter the symbol table", async ({ page }) => {
   await mockDataQualityReport(page);
   await page.goto("/data-quality");

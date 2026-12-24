@@ -273,6 +273,8 @@ export interface EndOfDayRunResult {
   unchanged: number;
   skipped: number;
   failed: number;
+  /** Accounts whose snapshot of the session still has stale prices after this run: a later run may correct them. */
+  stale: number;
 }
 
 export interface PaperPortfolioSnapshotDependencies {
@@ -448,7 +450,7 @@ export class PaperPortfolioSnapshotService {
    */
   async runEndOfDay(now: Date = this.now()): Promise<EndOfDayRunResult> {
     const session = this.sessionFor(now);
-    const result: EndOfDayRunResult = { status: "session_open", date: session.date, written: 0, unchanged: 0, skipped: 0, failed: 0 };
+    const result: EndOfDayRunResult = { status: "session_open", date: session.date, written: 0, unchanged: 0, skipped: 0, failed: 0, stale: 0 };
     if (!session.isFinal) return result;
 
     return this.database().transaction(async (tx) => {
@@ -481,6 +483,7 @@ export class PaperPortfolioSnapshotService {
           if (captured.status === "written") ran.written++;
           else if (captured.status === "unchanged") ran.unchanged++;
           else ran.skipped++;
+          if (captured.snapshot?.stalePrices) ran.stale++;
         } catch (error) {
           ran.failed++;
           log().error({ userId, date: session.date, err: errorMessage(error) }, "paper portfolio snapshot failed");

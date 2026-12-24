@@ -40,6 +40,7 @@ export const DATA_QUALITY_REPORT: DataQualityReport = {
     windowStart: "2026-08-10",
     windowSessions: 60,
     holidaysConfigured: 20,
+    uncoveredHolidayYears: [],
   },
   summary: {
     symbols: 4,

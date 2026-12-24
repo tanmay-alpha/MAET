@@ -1,6 +1,6 @@
 import { bus } from "../infra/bus";
 import { computePhase, MarketClock, type MarketPhase } from "../domain/market/clock";
-import { getConfig } from "../config";
+import { configuredHolidays } from "../domain/market/quote-quality";
 
 export type MarketClockWorkerOptions = {
   tickMs?: number;
@@ -21,18 +21,10 @@ export class MarketClockWorker {
   private off: (() => void) | undefined;
 
   constructor(opts: MarketClockWorkerOptions = {}) {
-    let holidays = opts.holidays;
-    if (!holidays) {
-      try {
-        holidays = getConfig().nseHolidays;
-      } catch {
-        holidays = [];
-      }
-    }
     this.clock = new MarketClock({
       tickMs: opts.tickMs ?? 1_000,
       getNow: opts.getNow,
-      holidays,
+      holidays: opts.holidays ?? configuredHolidays(),
     });
   }
 

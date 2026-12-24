@@ -93,9 +93,13 @@ function toPage<T extends { id: string; cursorTs: string }>(
  * INITIAL_CASH ledger entry, so the ledger reconciles to the cash balance from day one.
  * No-op when the account already exists.
  */
-async function createAccountIfMissing(tx: PaperTransaction, userId: string, initialCash: number): Promise<void> {
+async function createAccountIfMissing(
+  tx: PaperTransaction,
+  userId: string,
+  initialCash: number,
+  now: Date = new Date()
+): Promise<void> {
   const cash = initialCash.toFixed(4);
-  const now = new Date();
 
   await tx
     .insert(users)
@@ -142,8 +146,9 @@ class PostgresPaperWriteRepository implements PaperTradingWriteRepository {
   async ensureAccountForUpdate(params: {
     userId: string;
     initialCash: number;
+    now?: Date;
   }): Promise<PaperAccountRow> {
-    await createAccountIfMissing(this.tx, params.userId, params.initialCash);
+    await createAccountIfMissing(this.tx, params.userId, params.initialCash, params.now);
 
     const [account] = await this.tx
       .select()

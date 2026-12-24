@@ -160,13 +160,15 @@ describe("PortfolioSnapshotScheduler", () => {
         sessionFor: () => session,
         runEndOfDay: async (now: Date) => {
           calls.push(now);
-          return results.shift() ?? { status: "ran" as const, date: session.date, written: 0, unchanged: 0, skipped: 0, failed: 0 };
+          return results.shift() ?? { ...ran(0), date: session.date, written: 0 };
         },
       },
     };
   }
 
-  const ran = (failed: number): EndOfDayRunResult => ({ status: "ran", date: "2026-10-05", written: 1, unchanged: 0, skipped: 0, failed });
+  const ran = (failed: number, stale = 0): EndOfDayRunResult => ({
+    status: "ran", date: "2026-10-05", written: 1, unchanged: 0, skipped: 0, failed, stale,
+  });
 
   it("does nothing while the session is open", async () => {
     const { runner, calls } = fakeRunner({ date: "2026-10-05", isFinal: false }, []);
@@ -182,6 +184,18 @@ describe("PortfolioSnapshotScheduler", () => {
     expect((await scheduler.tick())?.status).toBe("locked");
     expect((await scheduler.tick())?.failed).toBe(0);
     expect(await scheduler.tick()).toBeNull();
+    expect(calls).toHaveLength(3);
+  });
+
+  it("revalues a session with stale prices every 30 minutes until none is left", async () => {
+    const { runner, calls } = fakeRunner({ date: "2026-10-05", isFinal: true }, [ran(0, 2), ran(0, 1), ran(0)]);
+    const scheduler = new PortfolioSnapshotScheduler(runner);
+    expect((await scheduler.tick(ist("2026-10-05", "15:45")))?.stale).toBe(2);
+    expect(await scheduler.tick(ist("2026-10-05", "15:46"))).toBeNull();
+    expect(await scheduler.tick(ist("2026-10-05", "16:14"))).toBeNull();
+    expect((await scheduler.tick(ist("2026-10-05", "16:15")))?.stale).toBe(1);
+    expect((await scheduler.tick(ist("2026-10-05", "16:45")))?.stale).toBe(0);
+    expect(await scheduler.tick(ist("2026-10-05", "17:15"))).toBeNull();
     expect(calls).toHaveLength(3);
   });
 

@@ -4,7 +4,7 @@ import { TRPCError } from "@trpc/server";
 import { computePhase } from "../../../domain/market/clock";
 import { loadQuotes } from "../../../domain/market/quote-service";
 import { lookupSymbol } from "../../../domain/market/symbol";
-import { getConfig } from "../../../config";
+import { configuredHolidays } from "../../../domain/market/quote-quality";
 
 // FIX 2: SSRF protection — strict symbol and range validation.
 // Subset of MARKET_SYMBOL_PATTERN (covers M&M, BAJAJ-AUTO) that must start
@@ -156,13 +156,7 @@ export const marketRouter = createRouter({
   getMarketClock: protectedProcedure
     .query(async () => {
       const now = new Date();
-      let holidays: Date[] = [];
-      try {
-        holidays = getConfig().nseHolidays ?? [];
-      } catch {
-        holidays = [];
-      }
-
+      const holidays = configuredHolidays();
       const phase = computePhase(now, holidays);
       const istTime = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Kolkata" }));
       const marketStatus: "Live" | "Delayed" | "Closed" = phase === "OPEN" ? "Live" : "Closed";

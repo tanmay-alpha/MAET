@@ -31,10 +31,18 @@ export function istDateKey(d: Date): string {
   return new Date(d.getTime() + IST_OFFSET_MIN * 60_000).toISOString().slice(0, 10);
 }
 
-/** True when `holidays` lists at least one date in `now`'s IST calendar year. */
-export function hasHolidaysForIstYear(holidays: Date[], now: Date): boolean {
-  const year = istDateKey(now).slice(0, 4);
-  return holidays.some((holiday) => istDateKey(holiday).startsWith(year));
+/**
+ * IST calendar years from `from` to `to` without a complete holiday list. In
+ * such a year weekends and one-off overrides still close the market, but every
+ * other weekday counts as a trading day.
+ */
+export function uncoveredIstYears(from: Date, to: Date, coveredYears: readonly number[]): number[] {
+  const missing: number[] = [];
+  const last = toIstParts(to).year;
+  for (let year = toIstParts(from).year; year <= last; year++) {
+    if (!coveredYears.includes(year)) missing.push(year);
+  }
+  return missing;
 }
 
 /** Minutes since IST midnight and IST weekday (0 = Sunday). */

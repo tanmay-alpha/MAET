@@ -293,7 +293,7 @@ export class PaperTradingService {
     // A retried request must get its original result even once the session or quote is gone.
     if (idempotencyKey) {
       const replay = await withSerializablePaperTransaction(async (repos) => {
-        const account = await repos.write.ensureAccountForUpdate({ userId, initialCash });
+        const account = await repos.write.ensureAccountForUpdate({ userId, initialCash, now: this.now() });
         return this.findReplay(repos.write, account, idempotencyKey, terms);
       });
       if (replay) {
@@ -326,7 +326,7 @@ export class PaperTradingService {
       );
     }
 
-    const policy = evaluateExecutionQuote(quote, terms.symbol, paperExecutionPolicy());
+    const policy = evaluateExecutionQuote(quote, terms.symbol, this.now().getTime(), paperExecutionPolicy());
     if (!policy.executable) {
       throw new PaperValidationError(`Quote for ${terms.symbol} cannot be executed: ${policy.reason}`);
     }
@@ -342,7 +342,7 @@ export class PaperTradingService {
     });
 
     return withSerializablePaperTransaction(async (repos) => {
-      const accountRow = await repos.write.ensureAccountForUpdate({ userId, initialCash });
+      const accountRow = await repos.write.ensureAccountForUpdate({ userId, initialCash, now: this.now() });
       if (accountRow.status !== "ACTIVE") {
         throw new PaperAccountLockedError(`Account is in ${accountRow.status} state. Orders disabled.`);
       }
@@ -430,6 +430,7 @@ export class PaperTradingService {
       const accountRow = await repos.write.ensureAccountForUpdate({
         userId,
         initialCash: getConfig().paperInitialCashInr,
+        now: this.now(),
       });
 
       if (accountRow.status !== "ACTIVE") {
@@ -521,6 +522,7 @@ export class PaperTradingService {
       const accountRow = await repos.write.ensureAccountForUpdate({
         userId,
         initialCash: getConfig().paperInitialCashInr,
+        now: this.now(),
       });
       const orderRow = await repos.write.findOrderForUpdate({ userId, orderId });
 
@@ -581,7 +583,7 @@ export class PaperTradingService {
 
     const initialCash = getConfig().paperInitialCashInr;
     const reset = await withSerializablePaperTransaction(async (repos) => {
-      const accountRow = await repos.write.ensureAccountForUpdate({ userId, initialCash });
+      const accountRow = await repos.write.ensureAccountForUpdate({ userId, initialCash, now: this.now() });
 
       await repos.write.cancelOpenOrders({
         userId,

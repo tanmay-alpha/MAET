@@ -108,6 +108,9 @@ describe("data-quality report over seeded candles", () => {
   it("classifies freshness against the latest completed NSE session", async () => {
     const result = await report();
     expect(result.calendar).toMatchObject({ latestCompletedSession: "2026-11-06", windowSessions: WINDOW, windowStart: WINDOW_SESSIONS[0] });
+    expect(result.calendar.uncoveredHolidayYears).toEqual([]);
+    const uncovered = await buildDataQualityReport(universe, { now: NOW, holidays: HOLIDAYS, holidayYears: [2025], windowSessions: WINDOW });
+    expect(uncovered.calendar.uncoveredHolidayYears).toEqual([2026]);
     const bySymbol = Object.fromEntries(result.symbols.map((row) => [row.symbol, row]));
     expect(bySymbol[SYMBOLS.fresh]).toMatchObject({ freshness: "fresh", sessionsBehind: 0, latestCandleDate: "2026-11-06", missingSessions: 0, expectedSessions: WINDOW, candleSource: "yahoo" });
     expect(bySymbol[SYMBOLS.stale]).toMatchObject({ freshness: "stale", sessionsBehind: 3, missingSessions: 3 });

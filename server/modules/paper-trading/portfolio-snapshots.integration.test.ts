@@ -1,15 +1,18 @@
-import { beforeAll, describe, expect, it } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "bun:test";
 import { and, asc, eq, sql } from "drizzle-orm";
+import postgres from "postgres";
 import { getDb, getSqlClient } from "../../data/drizzle/client";
 import { paperAccounts, paperLedgerEntries, paperPortfolioSnapshots, paperPositions } from "../../db/schema";
-import { applyMigrations } from "../../scripts/apply-migrations";
+import { useDisposableDatabase, type DisposableDatabase } from "../../db/disposable-database";
 import type { Tick } from "@shared/types";
 import { createPaperTradingService } from "./service";
 import {
   createPaperPortfolioSnapshotService,
   END_OF_DAY_LOCK_KEY,
+  type EndOfDayRunResult,
   type SnapshotPrice,
 } from "./portfolio-snapshots";
+import { PortfolioSnapshotScheduler } from "./portfolio-snapshot-scheduler";
 
 // Synthetic trading days (Mon-Thu) in the past; no holidays are configured for these tests.
 const D1 = "2026-10-05";
@@ -107,14 +110,18 @@ async function ledgerTotals(userId: string, generation: number) {
   return { initial: Number(row!.initial), realized: Number(row!.realized), fees: Number(row!.fees) };
 }
 
-describe("Paper portfolio snapshots", () => {
-  beforeAll(async () => {
-    if (!process.env.TEST_DATABASE_URL) {
-      throw new Error("TEST_DATABASE_URL is required for paper portfolio snapshot integration tests.");
-    }
-    await applyMigrations();
-  });
+// The end-of-day run acts on every open account, so this file never shares a database with other suites.
+let database: DisposableDatabase;
 
+beforeAll(async () => {
+  database = await useDisposableDatabase("snapshots");
+}, 60_000);
+
+afterAll(async () => {
+  await database.drop();
+});
+
+describe("Paper portfolio snapshots", () => {
   it("writes one idempotent end-of-day snapshot that reconciles with the ledger", async () => {
     const { userId, symbol } = await seedTradedAccount();
     const snapshots = snapshotService((s) => (s === symbol ? closeQuote(1050, D1) : null));
@@ -321,40 +328,129 @@ describe("Paper portfolio snapshots", () => {
     expect(result).toMatchObject({ account: null, reason: "No paper trading account yet", curve: [], onDemandSnapshot: "no_account" });
     expect(await getDb().select().from(paperAccounts).where(eq(paperAccounts.userId, userId))).toHaveLength(0);
   });
+});
 
-  // runEndOfDay snapshots every open account in the database, not only the two seeded here, so its
-  // duration grows with whatever other suites left in a shared test database (1.7 s empty, ~3 s
-  // after test:integration's ~55 accounts). Bun's 5 s default then flakes under load.
-  it("the end-of-day run snapshots each open account once and yields to a concurrent run", async () => {
-    const a = await seedTradedAccount();
-    const b = await seedTradedAccount();
-    const snapshots = snapshotService(() => null);
+describe("End-of-day run over exactly two accounts", () => {
+  let a: { userId: string; symbol: string };
+  let b: { userId: string; symbol: string };
 
-    expect((await snapshots.runEndOfDay(ist(D2, "11:00"))).status).toBe("session_open");
-    expect(await snapshotsOf(a.userId)).toHaveLength(0);
+  /** The whole snapshot table: with two accounts, any stray write shows. */
+  const allSnapshots = () =>
+    getDb().select().from(paperPortfolioSnapshots).orderBy(asc(paperPortfolioSnapshots.snapshotDate), asc(paperPortfolioSnapshots.userId));
+  const run = (counts: Partial<EndOfDayRunResult>): EndOfDayRunResult => ({
+    status: "ran", date: D2, written: 0, unchanged: 0, skipped: 0, failed: 0, stale: 0, ...counts,
+  });
+  const closedAt = (price: number) => snapshotService(() => closeQuote(price, D2));
 
-    const first = await snapshots.runEndOfDay(ist(D2, "16:00"));
-    expect(first.status).toBe("ran");
-    expect(first.failed).toBe(0);
-    expect(first.written).toBeGreaterThanOrEqual(2);
-    const [rowA] = await snapshotsOf(a.userId);
-    const [rowB] = await snapshotsOf(b.userId);
-    expect(rowA).toMatchObject({ snapshotDate: D2, isFinal: true, capturedBy: "SCHEDULER" });
-    expect(rowB).toMatchObject({ snapshotDate: D2, isFinal: true, capturedBy: "SCHEDULER" });
+  beforeEach(async () => {
+    const sql = getSqlClient();
+    const [current] = await sql<{ name: string }[]>`SELECT current_database() AS name`;
+    if (current!.name !== database.name) throw new Error(`Refusing to delete the users of ${current!.name}`);
+    await sql.begin(async (tx) => {
+      // Fills and ledger rows are append-only; this transaction-local setting is the trigger's own escape hatch (0012).
+      await tx`SELECT set_config('maet.allow_history_mutation', 'true', true)`;
+      await tx`DELETE FROM public.users`;
+      await tx`DELETE FROM auth.users`;
+    });
+    a = await seedTradedAccount();
+    b = await seedTradedAccount();
+    expect((await getDb().select({ userId: paperAccounts.userId }).from(paperAccounts)).map((row) => row.userId).sort()).toEqual(
+      [a.userId, b.userId].sort()
+    );
+  });
 
-    // A second run finds nothing left to do for these accounts.
-    await snapshots.runEndOfDay(ist(D2, "16:01"));
-    expect(await snapshotsOf(a.userId)).toEqual([rowA!]);
+  it("writes nothing before the close, both accounts on the first pass and nothing again", async () => {
+    const snapshots = closedAt(1050);
+    expect(await snapshots.runEndOfDay(ist(D2, "15:44"))).toEqual(run({ status: "session_open" }));
+    expect(await allSnapshots()).toEqual([]);
 
-    // Another holder of the advisory lock makes the run skip.
-    const holder = await getSqlClient().reserve();
-    try {
-      await holder`SELECT pg_advisory_lock(hashtext(${END_OF_DAY_LOCK_KEY}))`;
-      expect((await snapshots.runEndOfDay(ist(D3, "16:00"))).status).toBe("locked");
-    } finally {
-      await holder`SELECT pg_advisory_unlock(hashtext(${END_OF_DAY_LOCK_KEY}))`;
-      holder.release();
+    expect(await snapshots.runEndOfDay(ist(D2, "15:45"))).toEqual(run({ written: 2 }));
+    const written = await allSnapshots();
+    expect(written.map((row) => row.userId).sort()).toEqual([a.userId, b.userId].sort());
+    for (const row of written) {
+      expect(row).toMatchObject({ snapshotDate: D2, isFinal: true, stalePrices: false, capturedBy: "SCHEDULER" });
     }
-    expect(await snapshotsOf(a.userId)).toHaveLength(1);
-  }, 30_000);
+
+    // Complete final rows are not even candidates, whatever the price is by then.
+    expect(await closedAt(9999).runEndOfDay(ist(D2, "15:46"))).toEqual(run({}));
+    expect(await allSnapshots()).toEqual(written);
+  });
+
+  it("lets one of two concurrent runs work and the other report the lock", async () => {
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let entered = () => {};
+    const holdsLock = new Promise<void>((resolve) => { entered = resolve; });
+    const slow = createPaperPortfolioSnapshotService({
+      database: getDb(),
+      holidays: () => [],
+      loadPrice: async () => {
+        entered();
+        await gate;
+        return closeQuote(1050, D2);
+      },
+    });
+
+    const first = slow.runEndOfDay(ist(D2, "15:45"));
+    await holdsLock;
+    const second = await closedAt(9999).runEndOfDay(ist(D2, "15:45")).finally(release);
+    expect(second).toEqual(run({ status: "locked" }));
+    expect(await first).toEqual(run({ written: 2 }));
+    const rows = await allSnapshots();
+    expect(rows).toHaveLength(2);
+    for (const row of rows) expect(row.positionPrices).toEqual([expect.objectContaining({ price: 1050 })]);
+  });
+
+  it("finishes after a restart what a crashed run left, without rewriting what it wrote", async () => {
+    // The crashed process had committed A's snapshot and still held the lock.
+    const crashed = postgres(process.env.TEST_DATABASE_URL!, { max: 1 });
+    await crashed`SELECT pg_advisory_lock(hashtext(${END_OF_DAY_LOCK_KEY}))`;
+    await closedAt(1050).captureAccount(a.userId, { now: ist(D2, "15:45"), capturedBy: "SCHEDULER" });
+    const [rowA] = await allSnapshots();
+
+    const restarted = new PortfolioSnapshotScheduler(closedAt(1060));
+    expect(await restarted.tick(ist(D2, "15:50"))).toEqual(run({ status: "locked" }));
+    // PostgreSQL releases the dead session's lock; nothing has to clean it up.
+    await crashed.end();
+    // Down overnight: the first tick next morning still completes D2.
+    expect(await restarted.tick(ist(D3, "08:00"))).toEqual(run({ written: 1 }));
+
+    const rows = await allSnapshots();
+    expect(rows).toHaveLength(2);
+    expect(rows.find((row) => row.userId === a.userId)).toEqual(rowA!);
+    expect(rows.find((row) => row.userId === b.userId)).toMatchObject({ snapshotDate: D2, isFinal: true, stalePrices: false });
+
+    expect(await new PortfolioSnapshotScheduler(closedAt(9999)).tick(ist(D3, "08:01"))).toEqual(run({}));
+    expect(await allSnapshots()).toEqual(rows);
+  });
+
+  it("keeps the scheduler correcting stale prices until every snapshot is complete, and never replaces a complete one", async () => {
+    const prices = new Map<string, number>();
+    const scheduler = new PortfolioSnapshotScheduler(
+      snapshotService((symbol) => (prices.has(symbol) ? closeQuote(prices.get(symbol)!, D2) : null))
+    );
+    const rowOf = async (userId: string) => (await allSnapshots()).find((row) => row.userId === userId)!;
+
+    // The feed is down at the close: both rows are final but valued at D1's fill price.
+    expect(await scheduler.tick(ist(D2, "15:45"))).toEqual(run({ written: 2, stale: 2 }));
+    expect((await allSnapshots()).map((row) => [row.isFinal, row.stalePrices])).toEqual([[true, true], [true, true]]);
+    const staleB = await rowOf(b.userId);
+
+    // Only A's close arrives. B stays stale, and a stale valuation does not rewrite it.
+    prices.set(a.symbol, 1050);
+    expect(await scheduler.tick(ist(D2, "16:15"))).toEqual(run({ written: 1, unchanged: 1, stale: 1 }));
+    const completeA = await rowOf(a.userId);
+    expect(completeA).toMatchObject({ stalePrices: false, priceSource: "angelone" });
+    expect(await rowOf(b.userId)).toEqual(staleB);
+
+    // B's close arrives while A's quote has moved: only B is corrected.
+    prices.set(a.symbol, 9999).set(b.symbol, 1070);
+    expect(await scheduler.tick(ist(D2, "16:45"))).toEqual(run({ written: 1 }));
+    expect(await rowOf(a.userId)).toEqual(completeA);
+    const completeB = await rowOf(b.userId);
+    expect(completeB).toMatchObject({ stalePrices: false });
+    expect(completeB.positionPrices).toEqual([expect.objectContaining({ price: 1070 })]);
+
+    expect(await scheduler.tick(ist(D2, "17:15"))).toBeNull();
+  });
 });

@@ -3,6 +3,8 @@ import { TRPCError } from "@trpc/server";
 import { db } from "../../data/drizzle/client";
 import { ingestionRuns } from "../../db/schema";
 import { SYMBOLS } from "../../domain/market/symbol";
+import { NSE_HOLIDAY_YEARS } from "../../config";
+import { uncoveredIstYears } from "../../domain/market/clock";
 import { configuredHolidays } from "../../domain/market/quote-quality";
 import { healthChecker } from "../../infra/health";
 import { keyExists } from "../../data/redis/client";
@@ -71,6 +73,8 @@ async function resolveUniverse(id: DataQualityUniverse): Promise<ResolvedUnivers
 export interface ReportOptions {
   now?: Date;
   holidays?: Date[];
+  /** IST years with a complete holiday list (default: the bundled ones). */
+  holidayYears?: readonly number[];
   windowSessions?: number;
 }
 
@@ -153,6 +157,11 @@ export async function buildDataQualityReport(universe: ResolvedUniverse, options
       windowStart: windowSessions[0] ?? null,
       windowSessions: windowSessions.length,
       holidaysConfigured: holidays.length,
+      uncoveredHolidayYears: uncoveredIstYears(
+        new Date(windowSessions[0] ?? latestSession),
+        now,
+        options.holidayYears ?? NSE_HOLIDAY_YEARS
+      ),
     },
     summary: summarize(rows),
     symbols: rows,

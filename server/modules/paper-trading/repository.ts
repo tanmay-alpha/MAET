@@ -29,6 +29,8 @@ export interface PaperTradingWriteRepository {
   ensureAccountForUpdate(params: {
     userId: string;
     initialCash: number;
+    /** Opening time of an account created here (default: the wall clock). */
+    now?: Date;
   }): Promise<PaperAccountRow>;
 
   findAccountForUpdate(params: {

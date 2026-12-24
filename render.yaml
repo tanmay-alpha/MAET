@@ -53,7 +53,7 @@ services:
       # Optional webhook for alert routing
       - key: ALERT_WEBHOOK_URL
         sync: false
-      # NSE holiday calendar as JSON array of ISO date strings
+      # One-off closures added to the bundled NSE calendar: JSON array of YYYY-MM-DD strings
       - key: NSE_HOLIDAYS_JSON
         sync: false
       # Optional BigQuery analytics sink (server/data/bigquery/client.ts).

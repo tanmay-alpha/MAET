@@ -1,5 +1,5 @@
 import { z } from "zod";
-import bundledNseHolidays from "../shared/symbols/nse-holidays.json";
+import bundledNseCalendar from "../shared/symbols/nse-holidays.json";
 
 const isTest = process.env.BUN_TEST === "1" || process.env.NODE_ENV === "test";
 
@@ -51,16 +51,82 @@ function requireEnv(name: string, value: string | undefined): string {
   return value;
 }
 
+/** A real calendar date: `new Date("2026-02-30")` rolls over or yields Invalid Date, which never matches a day. */
+function isCalendarDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/u.test(value)) return false;
+  const time = Date.parse(`${value}T00:00:00.000Z`);
+  return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value;
+}
+
+function assertUnique(values: ReadonlyArray<string | number>, label: string): void {
+  const duplicates = values.filter((value, index) => values.indexOf(value) !== index);
+  if (duplicates.length > 0) throw new Error(`${label}: duplicate ${[...new Set(duplicates)].join(", ")}`);
+}
+
+const HolidayDateSchema = z.string().refine(isCalendarDate, "must be a real YYYY-MM-DD date");
+
+const NseCalendarSchema = z.array(
+  z.object({
+    year: z.number().int(),
+    /** The exchange circulars the year was transcribed from. */
+    sources: z.array(z.string().url()).min(1),
+    holidays: z.array(z.object({ date: HolidayDateSchema, description: z.string().min(1) })).min(1),
+  })
+);
+
+export type NseHolidayYear = z.infer<typeof NseCalendarSchema>[number];
+
+function describeIssues(error: z.ZodError): string {
+  return error.issues.map((issue) => `${issue.path.join(".") || "value"}: ${issue.message}`).join("; ");
+}
+
 /**
- * NSE trading holidays: the bundled calendar plus any extra YYYY-MM-DD dates
- * from NSE_HOLIDAYS_JSON (e.g. an ad-hoc closure, or next year's list before
- * the bundle is updated). An empty or unset variable adds nothing, so the
- * shipped `NSE_HOLIDAYS_JSON=[]` cannot disable the calendar.
+ * Validates a calendar of complete years. An entry claims that every closure NSE
+ * published for that year is listed, so a malformed, repeated or misfiled date
+ * is an error rather than a day that silently trades.
+ */
+export function parseNseCalendar(raw: unknown): NseHolidayYear[] {
+  const parsed = NseCalendarSchema.safeParse(raw);
+  if (!parsed.success) throw new Error(`Invalid NSE holiday calendar: ${describeIssues(parsed.error)}`);
+  assertUnique(parsed.data.map((entry) => entry.year), "Invalid NSE holiday calendar");
+  for (const { year, holidays } of parsed.data) {
+    const dates = holidays.map((holiday) => holiday.date);
+    assertUnique(dates, `Invalid NSE holiday calendar ${year}`);
+    const misfiled = dates.filter((date) => !date.startsWith(`${year}-`));
+    if (misfiled.length > 0) throw new Error(`Invalid NSE holiday calendar ${year}: ${misfiled.join(", ")} not in ${year}`);
+  }
+  return parsed.data;
+}
+
+const nseCalendar = parseNseCalendar(bundledNseCalendar);
+
+/** IST years whose complete official holiday list is bundled. NSE_HOLIDAYS_JSON never adds one. */
+export const NSE_HOLIDAY_YEARS: readonly number[] = nseCalendar.map((entry) => entry.year);
+
+function parseHolidayOverrides(json: string | undefined): string[] {
+  if (!json) return [];
+  let raw: unknown;
+  try {
+    raw = JSON.parse(json);
+  } catch {
+    throw new Error("Invalid NSE_HOLIDAYS_JSON: not valid JSON");
+  }
+  const parsed = z.array(HolidayDateSchema).safeParse(raw);
+  if (!parsed.success) throw new Error(`Invalid NSE_HOLIDAYS_JSON: ${describeIssues(parsed.error)}`);
+  assertUnique(parsed.data, "Invalid NSE_HOLIDAYS_JSON");
+  return parsed.data;
+}
+
+/**
+ * NSE trading holidays: the bundled calendar plus one-off YYYY-MM-DD closures
+ * from NSE_HOLIDAYS_JSON (e.g. an election day announced mid-year). Overrides
+ * close single days; they never make a year count as covered
+ * (NSE_HOLIDAY_YEARS). An empty or unset variable adds nothing, so the shipped
+ * `NSE_HOLIDAYS_JSON=[]` cannot disable the calendar.
  */
 export function parseNseHolidays(json: string | undefined): Date[] {
-  const extra = json ? (JSON.parse(json) as string[]) : [];
-  const dates = new Set([...bundledNseHolidays.map((holiday) => holiday.date), ...extra]);
-  return [...dates].map((date) => new Date(date));
+  const bundled = nseCalendar.flatMap((entry) => entry.holidays.map((holiday) => holiday.date));
+  return [...new Set([...bundled, ...parseHolidayOverrides(json)])].map((date) => new Date(date));
 }
 
 export function getConfig(): AppConfig {
