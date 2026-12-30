@@ -74,7 +74,7 @@
     "test:db-backup": "bun test scripts/db-backup.test.ts"
   },
   "dependencies": {
-    "maplibre-gl": "^6.23.0",
+    "maplibre-gl": "^6.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "use-sync-external-store": "^1.7.0",
